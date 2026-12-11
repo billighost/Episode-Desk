@@ -33,7 +33,7 @@ await mkdir(path.join(profileDir, "Default"), { recursive: true });
 await writeFile(
   path.join(profileDir, "Default", "Preferences"),
   JSON.stringify({
-    download: { default_directory: mockDocuments, prompt_for_download: false },
+    download: { default_directory: mockDocuments, prompt_for_download: true },
     savefile: { default_directory: mockDocuments },
   }),
 );
@@ -372,7 +372,11 @@ try {
   // Queue drawer opens automatically; wait for Done status
   await page.locator(".q-row.status-saved").waitFor({ timeout: 30000 });
 
-  // 6. Verify per-anime subfolder creation AND zero leftover file in Documents!
+  // 6. Verify single shared background tab, per-anime subfolder, AND zero leftover file in Documents!
+  const workTabs = context
+    .pages()
+    .filter((p) => !p.isClosed() && p !== page && p.url() !== "about:blank");
+  assert.equal(workTabs.length, 1, "Strictly ONE shared background work tab opened across catalog & download");
   const seriesSubdir = path.join(deskFolder, "Hunter x Hunter (2011)");
   const savedFiles = await readdir(seriesSubdir);
   assert.equal(savedFiles.length, 1, "Created dedicated Anime Title subfolder with episode");

@@ -1,5 +1,5 @@
 import { copyFile, rename, unlink } from "node:fs/promises";
-import { clickControl, createBraveSession, openEpisodeTab } from "./brave-session.mjs";
+import { clickControl, createBraveSession } from "./brave-session.mjs";
 import { downloadFromTab } from "./brave-download.mjs";
 import { saveVideo } from "./save-video.mjs";
 import os from "node:os";
@@ -167,18 +167,6 @@ export async function runDownload(
   const { title, episode, quality, audio, fallback } = validate(input);
   const track = audio === "dub" ? "English dub" : "subtitled";
   const session = braveSession ?? createBraveSession();
-  const pages = new Set();
-  let closing = false;
-  function own(page) {
-    pages.add(page);
-    page.on("popup", own);
-    if (closing) void page.close().catch(() => {});
-  }
-  const closeTabs = () => {
-    closing = true;
-    return Promise.allSettled([...pages].map((page) => page.close()));
-  };
-  signal.addEventListener("abort", closeTabs, { once: true });
   let stage = 0,
     detail = "",
     paused = false;
@@ -217,8 +205,6 @@ export async function runDownload(
           const value = await probe();
           if (value) return value;
         } catch (err) {
-          // A native link can replace the document between two reads. Probe the
-          // new document on the next poll, keeping the original deadline.
           if (!/Execution context was destroyed|Cannot find context with specified id/i.test(err.message))
             throw err;
         }
@@ -227,36 +213,52 @@ export async function runDownload(
     }
     throw Error(typeof error === "function" ? error() : error);
   };
+
+  step(0, "Connecting to your open Brave session.");
   try {
-    step(0, "Connecting to your open Brave session. Choose Allow if Brave asks.");
-    const browser = await session.connect(signal);
-    signal.throwIfAborted();
-    const page = await openEpisodeTab(browser, input.dashboardTab, dashboardOrigins);
-    own(page);
-    signal.throwIfAborted();
-    // The dashboard opened a blank tab in its own window. Drop the opener
-    // before visiting the external site.
-    await page.evaluate(() => { window.opener = null; });
-    page.setDefaultTimeout(10000);
-    const query = title.replace(/\s*\(\d{4}\)\s*$/, "");
-    const year = /\((\d{4})\)\s*$/.exec(title)?.[1];
-    const key = JSON.stringify([site, input.dashboardTab ?? null, title.toLowerCase()]);
-    const previous = lastCatalogue.get(browser);
-    const reuse = previous?.key === key ? previous.url : null;
-    let origin;
-    if (reuse) {
-      // Only reuse a catalogue reached from an ordinary search in this Brave session.
-      lastCatalogue.delete(browser);
-      step(0, "Reopening the verified series catalogue.");
-      const response = await page.goto(reuse, { waitUntil: "domcontentloaded", timeout: 60000 });
-      if (response?.status() === 403 && response.headers()["cf-mitigated"] !== "challenge")
-        throw Error("The website blocked this browser from opening the series catalogue (HTTP 403).");
-      origin = new URL(reuse).origin;
-    } else {
-      step(0, "Opening AnimePahe and searching for the series.");
-      await page.goto(site, { waitUntil: "domcontentloaded", timeout: 60000 });
-      origin = await openSeriesFromSearch(page, title, query, year, waitFor);
-    }
+    return await session.withWorkTab(
+      signal,
+      { dashboardOrigins },
+      async (page, browser) => {
+        const popups = new Set();
+        let closing = false;
+        const trackPopup = (popup) => {
+          popups.add(popup);
+          popup.on("popup", trackPopup);
+          if (closing) void popup.close().catch(() => {});
+        };
+        page.on("popup", trackPopup);
+        const closePopups = () => {
+          closing = true;
+          return Promise.allSettled([...popups].map((p) => p.close()));
+        };
+        signal.addEventListener("abort", closePopups, { once: true });
+
+        try {
+          signal.throwIfAborted();
+          await page.evaluate(() => {
+            window.opener = null;
+          }).catch(() => {});
+          page.setDefaultTimeout(10000);
+          const query = title.replace(/\s*\(\d{4}\)\s*$/, "");
+          const year = /\((\d{4})\)\s*$/.exec(title)?.[1];
+          const key = JSON.stringify([site, input.dashboardTab ?? null, title.toLowerCase()]);
+          const previous = lastCatalogue.get(browser);
+          const reuse = previous?.key === key ? previous.url : null;
+          let origin;
+          if (reuse) {
+            // Only reuse a catalogue reached from an ordinary search in this Brave session.
+            lastCatalogue.delete(browser);
+            step(0, "Reopening the verified series catalogue.");
+            const response = await page.goto(reuse, { waitUntil: "domcontentloaded", timeout: 60000 });
+            if (response?.status() === 403 && response.headers()["cf-mitigated"] !== "challenge")
+              throw Error("The website blocked this browser from opening the series catalogue (HTTP 403).");
+            origin = new URL(reuse).origin;
+          } else {
+            step(0, "Opening AnimePahe and searching for the series.");
+            await page.goto(site, { waitUntil: "domcontentloaded", timeout: 60000 });
+            origin = await openSeriesFromSearch(page, title, query, year, waitFor);
+          }
     const yearPattern = year && new RegExp("\\b" + year + "\\b");
     const catalogue = await waitFor(page, async () => {
       const url = new URL(page.url());
@@ -456,12 +458,12 @@ export async function runDownload(
     if (!["http:", "https:"].includes(target.protocol))
       throw Error("The selected quality has no web link.");
     step(2, "Selected " + pick.pixels + "p " + track + ".");
-    const oldPages = new Set(pages);
+    const oldPages = new Set(popups);
     async function follow(source, accept, message) {
       return waitFor(
         source,
         () =>
-          [source, ...[...pages].filter((p) => !oldPages.has(p))]
+          [source, ...[...popups].filter((p) => !oldPages.has(p))]
             .reverse()
             .find((p) => !p.isClosed() && accept(hostOf(p), p)),
         message,
@@ -473,9 +475,7 @@ export async function runDownload(
       .and(page.locator("a[href=" + JSON.stringify(pick.href) + "]"))
       .filter({ visible: true })
       .first();
-    // The popup can take focus before Playwright finishes a pointer click.
-    // Activate the visible link and observe its destination separately.
-    await clickControl(choice);
+    await clickControl(choice, { sameTab: true });
     let landing = await follow(
       page,
       (host, p) =>
@@ -507,7 +507,7 @@ export async function runDownload(
         "Continue did not unlock within three minutes.",
         180000,
       );
-      await clickControl(control);
+      await clickControl(control, { sameTab: true });
       landing = await follow(
         landing,
         kwikHost,
@@ -525,7 +525,11 @@ export async function runDownload(
         ),
       "Kwik did not show its Download button.",
     );
-    const download = await downloadFromTab(landing, downloadButton, signal, { confirmSave: true });
+    const { filePath: download, cleanup } = await downloadFromTab(
+      landing,
+      downloadButton,
+      signal,
+    );
     try {
       return await saveVideo({
         destination,
@@ -547,10 +551,16 @@ export async function runDownload(
       if (download) {
         await unlink(download).catch(() => {});
       }
+      await cleanup();
     }
+        } finally {
+          page.off("popup", trackPopup);
+          signal.removeEventListener("abort", closePopups);
+          await closePopups();
+        }
+      },
+    );
   } finally {
-    signal.removeEventListener("abort", closeTabs);
-    await closeTabs();
     if (!braveSession) await session.disconnect();
   }
 }

@@ -28,18 +28,9 @@ export function createCatalogService({
   site = "https://animepahe.pw/",
   dashboardOrigins,
 }) {
-  let ownedPage = null;
-  let gate = Promise.resolve();
-
   const homeCache = new Map(); // page -> { at, data }
   const searchCache = new Map(); // q -> { at, data }
   const seriesCache = new Map(); // session -> { at, data }
-
-  function withLock(fn) {
-    const run = gate.then(fn, fn);
-    gate = run.catch(() => {});
-    return run;
-  }
 
   async function inspectPageState(page) {
     const title = await page.title().catch(() => "");
@@ -61,59 +52,24 @@ export function createCatalogService({
     }
   }
 
-  async function ensureSitePage(signal) {
-    const browser = await braveSession.connect(signal);
-    signal.throwIfAborted();
-
+  async function prepareSiteOnTab(page) {
     const siteOrigin = new URL(site).origin;
-
-    // Prefer an existing AnimePahe tab the user already has open in Brave
-    for (const ctx of browser.contexts()) {
-      for (const p of ctx.pages()) {
-        if (p.isClosed() || p === ownedPage) continue;
-        try {
-          const u = new URL(p.url());
-          if (dashboardOrigins?.has(u.origin)) continue;
-          if (
-            u.origin === siteOrigin ||
-            /^(?:www\.)?animepahe\.(?:pw|ru|com|si|org)$/i.test(u.hostname)
-          ) {
-            await inspectPageState(p);
-            return p;
-          }
-        } catch (e) {
-          if (e.code === "VERIFICATION_REQUIRED" || e.code === "SITE_BLOCKED") {
-            throw e;
-          }
-        }
+    let onSite = false;
+    try {
+      const u = new URL(page.url());
+      if (
+        !dashboardOrigins?.has(u.origin) &&
+        (u.origin === siteOrigin ||
+          /^(?:www\.)?animepahe\.(?:pw|ru|com|si|org)$/i.test(u.hostname))
+      ) {
+        onSite = true;
       }
-    }
+    } catch {}
 
-    // Reuse our single catalog tab if already open
-    if (ownedPage && !ownedPage.isClosed()) {
-      try {
-        const u = new URL(ownedPage.url());
-        if (/^https?:$/i.test(u.protocol) && !dashboardOrigins?.has(u.origin)) {
-          await inspectPageState(ownedPage);
-          return ownedPage;
-        }
-      } catch (e) {
-        if (e.code === "VERIFICATION_REQUIRED" || e.code === "SITE_BLOCKED") {
-          throw e;
-        }
-      }
+    if (!onSite) {
+      page.setDefaultTimeout(15000);
+      await page.goto(site, { waitUntil: "domcontentloaded", timeout: 45000 });
     }
-
-    const ctx = browser.contexts()[0];
-    if (!ctx) throw Error("Open a normal Brave window first.");
-    const dashTab = ctx
-      .pages()
-      .find((t) => !t.isClosed() && dashboardOrigins?.has(new URL(t.url() || "about:blank").origin));
-    const page = await ctx.newPage();
-    ownedPage = page;
-    await dashTab?.bringToFront().catch(() => {});
-    page.setDefaultTimeout(15000);
-    await page.goto(site, { waitUntil: "domcontentloaded", timeout: 45000 });
     await inspectPageState(page);
     return page;
   }
@@ -126,11 +82,11 @@ export function createCatalogService({
     const cached = !force && homeCache.get(p);
     if (cached && Date.now() - cached.at < 3 * 60_000) return cached.data;
 
-    return withLock(async () => {
+    return braveSession.withWorkTab(signal, { dashboardOrigins }, async (sharedPage) => {
       const recheck = !force && homeCache.get(p);
       if (recheck && Date.now() - recheck.at < 3 * 60_000) return recheck.data;
 
-      const page = await ensureSitePage(signal);
+      const page = await prepareSiteOnTab(sharedPage);
       const origin = new URL(page.url()).origin;
 
       const raw = await page.evaluate(async (targetPage) => {
@@ -255,11 +211,11 @@ export function createCatalogService({
     const cached = searchCache.get(key);
     if (cached && Date.now() - cached.at < 5 * 60_000) return cached.data;
 
-    return withLock(async () => {
+    return braveSession.withWorkTab(signal, { dashboardOrigins }, async (sharedPage) => {
       const recheck = searchCache.get(key);
       if (recheck && Date.now() - recheck.at < 5 * 60_000) return recheck.data;
 
-      const page = await ensureSitePage(signal);
+      const page = await prepareSiteOnTab(sharedPage);
       const origin = new URL(page.url()).origin;
 
       const rows = await page.evaluate(async (term) => {
@@ -333,11 +289,11 @@ export function createCatalogService({
     const cached = !force && seriesCache.get(clean);
     if (cached && Date.now() - cached.at < 10 * 60_000) return cached.data;
 
-    return withLock(async () => {
+    return braveSession.withWorkTab(signal, { dashboardOrigins }, async (sharedPage) => {
       const recheck = !force && seriesCache.get(clean);
       if (recheck && Date.now() - recheck.at < 10 * 60_000) return recheck.data;
 
-      const page = await ensureSitePage(signal);
+      const page = await prepareSiteOnTab(sharedPage);
       const origin = new URL(page.url()).origin;
 
       // Polite minimal fetch: 1 series HTML read + Page 1 release read (and only
@@ -530,10 +486,7 @@ export function createCatalogService({
   }
 
   async function close() {
-    if (ownedPage && !ownedPage.isClosed()) {
-      await ownedPage.close().catch(() => {});
-    }
-    ownedPage = null;
+    // Shared tab lifecycle is owned by braveSession.disconnect()
   }
 
   return {
