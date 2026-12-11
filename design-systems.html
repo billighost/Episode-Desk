@@ -1,0 +1,2824 @@
+<!doctype html>
+<html lang="en" data-theme="sastrugi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Episode Desk v3 — Sandy Snow Design Systems &amp; Interactive Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Local offline font fallbacks from Episode Desk public/ */
+    @font-face {
+      font-family: "LocalFraunces";
+      src: url("./public/fraunces-latin-wght-normal.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "LocalFraunces";
+      src: url("./public/fraunces-latin-wght-italic.woff2") format("woff2");
+      font-style: italic;
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "LocalDMSans";
+      src: url("./public/dm-sans-latin-wght-normal.woff2") format("woff2");
+      font-weight: 100 1000;
+      font-display: swap;
+    }
+
+    /* =========================================================================
+       THREE "SANDY SNOW" (DRY GRANULAR WIND-SCULPTED POWDER) DESIGN SYSTEMS
+       Zero snowflake-petal clichés. Pure wind-packed snow physics, sastrugi
+       ridges, dry crystalline saltation grain, and tactile snow-trough relief.
+       ========================================================================= */
+
+    /* 01 · SASTRUGI — Polar Daylight Alabaster, Volcanic Basalt & Rescue Vermilion */
+    html[data-theme="sastrugi"] {
+      --sys-id: "01";
+      --sys-name: "SASTRUGI";
+      --sys-sub: "Polar Daylight · Wind-Carved Chalk Alabaster & Rescue Vermilion";
+      --bg-field: #f3f0e8;
+      --bg-field-grad: radial-gradient(1200px 540px at 18% -6%, #ffffff 0%, #f5f2ea 52%, #ebe6da 100%);
+      --bg-crest: #fcfbf8;
+      --bg-surface: #f8f6f0;
+      --bg-trough: #e7e3d8;
+      --bg-trough-deep: #dcd7c9;
+      --bg-glass: rgba(252, 251, 248, 0.84);
+      --ink-1: #14171a;
+      --ink-2: #525960;
+      --ink-3: #82898f;
+      --ink-on-accent: #fffdf9;
+      --ridge-hi: rgba(255, 255, 255, 0.95);
+      --ridge-line: #d6d1c4;
+      --ridge-strong: #bdb6a5;
+      --accent: #df4322;
+      --accent-hover: #c63617;
+      --accent-soft: rgba(223, 67, 34, 0.11);
+      --accent-ring: rgba(223, 67, 34, 0.28);
+      --accent-2: #24577a;
+      --saved-bg: #e2ece6;
+      --saved-ink: #19563f;
+      --saved-border: #b8d3c5;
+      --cancel-bg: #ebe8e0;
+      --cancel-ink: #7c7a73;
+      --cancel-border: #d3cec2;
+      --error-bg: #fbe7e2;
+      --error-ink: #a12b12;
+      --shadow-drift: 0 14px 34px -14px rgba(24, 34, 46, 0.11), 0 2px 6px rgba(24, 34, 46, 0.05);
+      --shadow-trough: inset 0 2px 4px rgba(28, 33, 38, 0.08), inset 0 0 0 1px rgba(28, 33, 38, 0.04), 0 1px 0 rgba(255, 255, 255, 0.9);
+      --shadow-crest: inset 0 1px 0 #ffffff, 0 8px 22px -10px rgba(22, 30, 38, 0.10);
+      --font-display: "Instrument Serif", "LocalFraunces", Georgia, serif;
+      --font-sans: "Plus Jakarta Sans", "LocalDMSans", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --grain-opacity: 0.042;
+      --particle-rgb: 145, 138, 122;
+      --particle-hi: 255, 255, 255;
+      --display-italic: italic;
+      --display-tracking: -0.025em;
+    }
+
+    /* 02 · KONA NOCTURNE — Hokkaido Blue-Hour Subzero Powder & Lantern Amber */
+    html[data-theme="kona"] {
+      --sys-id: "02";
+      --sys-name: "KONA NOCTURNE";
+      --sys-sub: "Hokkaido Blue-Hour · Subzero Obsidian Drift & Lantern Amber";
+      --bg-field: #0b0f16;
+      --bg-field-grad: radial-gradient(1100px 560px at 72% -10%, #1a2639 0%, #0d131d 54%, #080b10 100%);
+      --bg-crest: #141c27;
+      --bg-surface: #101722;
+      --bg-trough: #080c12;
+      --bg-trough-deep: #05080c;
+      --bg-glass: rgba(16, 23, 34, 0.82);
+      --ink-1: #eef3f9;
+      --ink-2: #93a3b8;
+      --ink-3: #5b6b80;
+      --ink-on-accent: #0b0f16;
+      --ridge-hi: rgba(226, 238, 255, 0.13);
+      --ridge-line: rgba(186, 208, 235, 0.13);
+      --ridge-strong: rgba(186, 208, 235, 0.26);
+      --accent: #f2b357;
+      --accent-hover: #f7c375;
+      --accent-soft: rgba(242, 179, 87, 0.13);
+      --accent-ring: rgba(242, 179, 87, 0.34);
+      --accent-2: #7dd3fc;
+      --saved-bg: rgba(56, 189, 168, 0.13);
+      --saved-ink: #6ee7d2;
+      --saved-border: rgba(110, 231, 210, 0.26);
+      --cancel-bg: rgba(148, 163, 184, 0.06);
+      --cancel-ink: #64748b;
+      --cancel-border: rgba(148, 163, 184, 0.14);
+      --error-bg: rgba(248, 113, 113, 0.13);
+      --error-ink: #fca5a5;
+      --shadow-drift: 0 20px 44px -16px rgba(0, 0, 0, 0.65), 0 2px 10px rgba(0, 0, 0, 0.4);
+      --shadow-trough: inset 0 2px 6px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(186, 208, 235, 0.07), 0 1px 0 rgba(255, 255, 255, 0.05);
+      --shadow-crest: inset 0 1px 0 rgba(235, 244, 255, 0.14), 0 14px 32px -12px rgba(0, 0, 0, 0.6);
+      --font-display: "Syne", "Space Grotesk", "LocalDMSans", sans-serif;
+      --font-sans: "Space Grotesk", "LocalDMSans", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 6px;
+      --grain-opacity: 0.055;
+      --particle-rgb: 218, 232, 248;
+      --particle-hi: 255, 255, 255;
+      --display-italic: normal;
+      --display-tracking: -0.04em;
+    }
+
+    /* 03 · FIRN ARCHIVE — High-Altitude Quartz Snow-Sand, Cedar Ink & Glacial Celadon */
+    html[data-theme="firn"] {
+      --sys-id: "03";
+      --sys-name: "FIRN ARCHIVE";
+      --sys-sub: "High-Altitude Firn · Granular Quartz Snow-Sand & Glacial Celadon";
+      --bg-field: #eae5dc;
+      --bg-field-grad: linear-gradient(165deg, #f1ede4 0%, #eae5dc 48%, #e1dbd0 100%);
+      --bg-crest: #f6f3ec;
+      --bg-surface: #f0ece3;
+      --bg-trough: #ded8cc;
+      --bg-trough-deep: #d1cabd;
+      --bg-glass: rgba(246, 243, 236, 0.86);
+      --ink-1: #18201d;
+      --ink-2: #525d58;
+      --ink-3: #7d8782;
+      --ink-on-accent: #f6f3ec;
+      --ridge-hi: rgba(255, 253, 248, 0.85);
+      --ridge-line: #cbc4b6;
+      --ridge-strong: #aca494;
+      --accent: #1f665e;
+      --accent-hover: #17504a;
+      --accent-soft: rgba(31, 102, 94, 0.12);
+      --accent-ring: rgba(31, 102, 94, 0.28);
+      --accent-2: #b85d3b;
+      --saved-bg: #dbe7e3;
+      --saved-ink: #19534c;
+      --saved-border: #adc8c1;
+      --cancel-bg: #e3ded4;
+      --cancel-ink: #79756d;
+      --cancel-border: #cac3b5;
+      --error-bg: #f3dfd8;
+      --error-ink: #92381c;
+      --shadow-drift: 0 10px 26px -12px rgba(24, 32, 29, 0.12);
+      --shadow-trough: inset 0 2px 4px rgba(24, 32, 29, 0.09), 0 1px 0 rgba(255, 255, 255, 0.75);
+      --shadow-crest: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 4px 14px -6px rgba(24, 32, 29, 0.08);
+      --font-display: "LocalFraunces", "Instrument Serif", Georgia, serif;
+      --font-sans: "Plus Jakarta Sans", "LocalDMSans", system-ui, sans-serif;
+      --font-mono: "IBM Plex Mono", "JetBrains Mono", monospace;
+      --radius-lg: 4px;
+      --radius-md: 3px;
+      --radius-sm: 2px;
+      --grain-opacity: 0.058;
+      --particle-rgb: 120, 114, 100;
+      --particle-hi: 255, 252, 244;
+      --display-italic: normal;
+      --display-tracking: -0.03em;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: var(--bg-field);
+      background-image: var(--bg-field-grad);
+      background-attachment: fixed;
+      color: var(--ink-1);
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.35s ease, color 0.25s ease;
+      overflow-x: hidden;
+    }
+
+    /* Tactile Dry Sandy-Snow Crystalline Grain Overlay */
+    .snow-grain-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 999;
+      opacity: var(--grain-opacity);
+      mix-blend-mode: overlay;
+      background-repeat: repeat;
+      background-size: 220px 220px;
+    }
+
+    /* Horizontal Wind-Skim Saltation Canvas (Dry granular snow blowing across dunes, NOT petals) */
+    #saltation-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+      opacity: 0.85;
+      transition: opacity 0.3s ease;
+    }
+    body.drift-paused #saltation-canvas { opacity: 0; }
+
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; border: 0; background: none; }
+    button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* =========================================================================
+       TOP STUDIO DESIGN-SYSTEM SELECTOR BAR (META CHROME)
+       ========================================================================= */
+    .studio-switcher {
+      position: sticky;
+      top: 0;
+      z-index: 120;
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      background: var(--bg-glass);
+      border-bottom: 1px solid var(--ridge-line);
+      box-shadow: 0 4px 20px -8px rgba(0, 0, 0, 0.12);
+    }
+    .studio-switcher-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 10px clamp(16px, 3vw, 40px);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      justify-content: space-between;
+    }
+    .switcher-kicker {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .switcher-pill-tag {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 4px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-ring);
+    }
+    .switcher-kicker-text {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      font-weight: 500;
+    }
+    .theme-tabs {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px;
+      background: var(--bg-trough);
+      box-shadow: var(--shadow-trough);
+      border-radius: calc(var(--radius-md) + 2px);
+    }
+    .theme-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 13px;
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-2);
+      transition: all 0.18s ease;
+    }
+    .theme-tab:hover { color: var(--ink-1); }
+    .theme-tab.active {
+      background: var(--bg-crest);
+      color: var(--ink-1);
+      box-shadow: var(--shadow-crest);
+      border: 1px solid var(--ridge-line);
+    }
+    .theme-swatch-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(128,128,128,0.35);
+      flex: none;
+    }
+    .studio-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .meta-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--ridge-line);
+      background: var(--bg-crest);
+      color: var(--ink-1);
+      box-shadow: var(--shadow-crest);
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .meta-btn:hover { border-color: var(--ridge-strong); transform: translateY(-1px); }
+    .meta-btn.active-toggle {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .choose-system-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 15px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      color: var(--ink-on-accent);
+      box-shadow: 0 6px 16px -4px var(--accent-ring);
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+    .choose-system-btn:hover { background: var(--accent-hover); transform: translateY(-1px); }
+
+    /* =========================================================================
+       LAYOUT WRAPPER & COMPARE ALL 3 OVERVIEW
+       ========================================================================= */
+    .page-shell {
+      position: relative;
+      z-index: 5;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 28px clamp(16px, 3vw, 40px) 90px;
+    }
+
+    /* Side-by-side 3-system comparison strip */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      margin-bottom: 34px;
+    }
+    @media (max-width: 1024px) {
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+    .compare-card {
+      position: relative;
+      text-align: left;
+      padding: 22px;
+      border-radius: var(--radius-lg);
+      border: 1.5px solid var(--ridge-line);
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .compare-card:hover { transform: translateY(-3px); }
+    .compare-card.selected-card {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-drift);
+    }
+    .compare-card.c-sastrugi { background: #f7f5ef; color: #14171a; border-color: #d6d1c4; }
+    .compare-card.c-kona { background: #101722; color: #eef3f9; border-color: rgba(186,208,235,0.2); }
+    .compare-card.c-firn { background: #ede8df; color: #18201d; border-color: #c5beb0; }
+
+    .compare-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .compare-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      opacity: 0.7;
+      text-transform: uppercase;
+    }
+    .compare-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 99px;
+      font-weight: 600;
+    }
+    .compare-logo-row {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      margin-bottom: 12px;
+    }
+    .compare-title {
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+    .compare-desc {
+      font-size: 12.5px;
+      line-height: 1.55;
+      opacity: 0.8;
+      margin: 0 0 16px;
+    }
+    .compare-swatches {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .compare-swatches span {
+      height: 20px;
+      flex: 1;
+      border-radius: 4px;
+      border: 1px solid rgba(128,128,128,0.25);
+    }
+
+    /* =========================================================================
+       DESIGN SYSTEM SPEC DRAWER (COLLAPSIBLE DNA & LOGO BLUEPRINT)
+       ========================================================================= */
+    .dna-panel {
+      margin-bottom: 32px;
+      background: var(--bg-crest);
+      border: 1px solid var(--ridge-line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-drift);
+      padding: 28px;
+    }
+    .dna-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--ridge-line);
+      margin-bottom: 24px;
+    }
+    .dna-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    .dna-title {
+      font-family: var(--font-display);
+      font-style: var(--display-italic);
+      font-size: clamp(32px, 4vw, 48px);
+      line-height: 1.04;
+      letter-spacing: var(--display-tracking);
+      margin: 0;
+    }
+    .dna-subtitle {
+      margin: 6px 0 0;
+      color: var(--ink-2);
+      font-size: 14px;
+      max-width: 680px;
+    }
+    .dna-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr 1.05fr;
+      gap: 22px;
+    }
+    @media (max-width: 1080px) {
+      .dna-grid { grid-template-columns: 1fr; }
+    }
+    .dna-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--ridge-line);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      box-shadow: var(--shadow-crest);
+    }
+    .dna-card h4 {
+      margin: 0 0 14px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .logo-stage {
+      position: relative;
+      min-height: 158px;
+      border-radius: var(--radius-md);
+      background: var(--bg-trough);
+      box-shadow: var(--shadow-trough);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 22px;
+      overflow: hidden;
+    }
+    .logo-stage.show-grid::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, var(--accent-soft) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--accent-soft) 1px, transparent 1px);
+      background-size: 16px 16px;
+      pointer-events: none;
+    }
+    .logo-scales {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--ridge-line);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+    .token-swatches {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .token-chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-crest);
+      border: 1px solid var(--ridge-line);
+    }
+    .token-color {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(128,128,128,0.28);
+      flex: none;
+    }
+    .token-meta b { display: block; font-size: 12px; }
+    .token-meta code { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-2); }
+
+    .surface-relief-demo {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .relief-box {
+      padding: 10px 8px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      border-radius: var(--radius-sm);
+    }
+    .relief-crest { background: var(--bg-crest); border: 1px solid var(--ridge-line); box-shadow: var(--shadow-crest); }
+    .relief-trough { background: var(--bg-trough); box-shadow: var(--shadow-trough); }
+    .relief-stamp { background: var(--accent); color: var(--ink-on-accent); font-weight: 600; }
+
+    .ts-tree {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.65;
+      background: var(--bg-trough);
+      box-shadow: var(--shadow-trough);
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      color: var(--ink-1);
+      margin-top: 10px;
+    }
+    .ts-tree span { color: var(--accent); font-weight: 600; }
+    .ts-tree em { color: var(--ink-2); font-style: normal; }
+
+    /* =========================================================================
+       LIVE EPISODE DESK v3 INTERACTIVE PROTOTYPE FRAME
+       ========================================================================= */
+    .app-frame-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .app-frame-label-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--ink-2);
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+
+    .desk-app {
+      background: var(--bg-field);
+      background-image: var(--bg-field-grad);
+      border: 1.5px solid var(--ridge-strong);
+      border-radius: calc(var(--radius-lg) + 4px);
+      box-shadow: var(--shadow-drift);
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* App Top Navigation + Central Search Bar */
+    .desk-topbar {
+      display: grid;
+      grid-template-columns: auto minmax(260px, 540px) auto;
+      align-items: center;
+      gap: 20px;
+      padding: 16px 26px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--ridge-line);
+    }
+    @media (max-width: 980px) {
+      .desk-topbar { grid-template-columns: 1fr; }
+    }
+    .desk-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+      color: var(--ink-1);
+      cursor: pointer;
+    }
+    .desk-brand-word {
+      display: flex;
+      flex-direction: column;
+    }
+    .desk-brand-word strong {
+      font-size: 18px;
+      font-weight: 750;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+    }
+    .desk-brand-word small {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-2);
+      margin-top: 2px;
+    }
+
+    /* Central AnimePahe Search Bar (Tactile Snow Trough) */
+    .central-search-wrap {
+      position: relative;
+      width: 100%;
+    }
+    .central-search {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 14px;
+      height: 44px;
+      border-radius: var(--radius-md);
+      background: var(--bg-trough);
+      box-shadow: var(--shadow-trough);
+      border: 1px solid transparent;
+      transition: border-color 0.18s ease, background 0.18s ease;
+    }
+    .central-search:focus-within {
+      background: var(--bg-crest);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .central-search input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: none;
+      background: transparent;
+      font-size: 14px;
+      color: var(--ink-1);
+    }
+    .central-search input::placeholder { color: var(--ink-3); }
+    .kbd-hint {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--bg-crest);
+      border: 1px solid var(--ridge-line);
+      color: var(--ink-2);
+    }
+
+    .desk-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      justify-self: end;
+    }
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 13px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-2);
+      transition: all 0.15s ease;
+    }
+    .nav-btn:hover { color: var(--ink-1); background: var(--bg-trough); }
+    .nav-btn.current {
+      background: var(--bg-crest);
+      color: var(--ink-1);
+      border: 1px solid var(--ridge-line);
+      box-shadow: var(--shadow-crest);
+    }
+    .queue-count-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 99px;
+      background: var(--accent);
+      color: var(--ink-on-accent);
+      font-weight: 700;
+    }
+    .sync-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 99px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--saved-ink);
+      background: var(--saved-bg);
+      border: 1px solid var(--saved-border);
+      margin-left: 6px;
+    }
+    .sync-status i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* Main Workspace Grid: Primary Stage + Persistent Right Queue Column */
+    .desk-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 370px;
+      min-height: 700px;
+    }
+    @media (max-width: 1160px) {
+      .desk-body { grid-template-columns: 1fr; }
+    }
+    .desk-stage {
+      padding: 28px;
+      min-width: 0;
+    }
+    .desk-sidebar {
+      border-left: 1px solid var(--ridge-line);
+      background: var(--bg-surface);
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    @media (max-width: 1160px) {
+      .desk-sidebar { border-left: 0; border-top: 1px solid var(--ridge-line); }
+    }
+
+    /* Stage Hero / Section Header */
+    .stage-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--ridge-line);
+    }
+    .stage-kicker {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .stage-title {
+      font-family: var(--font-display);
+      font-style: var(--display-italic);
+      font-size: clamp(28px, 3.3vw, 42px);
+      line-height: 1.06;
+      letter-spacing: var(--display-tracking);
+      margin: 0;
+    }
+    .quick-search-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .chip-btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-crest);
+      border: 1px solid var(--ridge-line);
+      color: var(--ink-2);
+      transition: all 0.14s ease;
+    }
+    .chip-btn:hover { border-color: var(--accent); color: var(--ink-1); }
+
+    /* =========================================================================
+       AUTONOMOUS ANIMEPAHE RELEASE GRID & VISUAL SEARCH CARDS
+       ========================================================================= */
+    .release-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+      gap: 18px;
+    }
+    .anime-card {
+      group: card;
+      background: var(--bg-crest);
+      border: 1px solid var(--ridge-line);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-crest);
+      overflow: hidden;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      text-align: left;
+      transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+    }
+    .anime-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--accent);
+      box-shadow: var(--shadow-drift);
+    }
+    .art-frame {
+      position: relative;
+      aspect-ratio: 16 / 10;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg-trough);
+    }
+    .art-frame.poster-ratio {
+      aspect-ratio: 16 / 11;
+    }
+    .art-frame svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .anime-card:hover .art-frame svg { transform: scale(1.045); }
+
+    .ep-pill-overlay {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+      background: rgba(12, 16, 22, 0.82);
+      color: #f8fafc;
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.16);
+    }
+    .res-pill-overlay {
+      position: absolute;
+      right: 10px;
+      top: 10px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+      background: rgba(12, 16, 22, 0.72);
+      color: #e2e8f0;
+      backdrop-filter: blur(6px);
+    }
+    .in-lib-flag {
+      position: absolute;
+      left: 10px;
+      top: 10px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+      background: var(--saved-bg);
+      color: var(--saved-ink);
+      border: 1px solid var(--saved-border);
+    }
+    .anime-card-body {
+      padding: 13px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1;
+    }
+    .anime-card-title {
+      font-weight: 700;
+      font-size: 14px;
+      line-height: 1.3;
+      color: var(--ink-1);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .anime-card-meta {
+      margin-top: auto;
+      padding-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+
+    /* Pagination Bar */
+    .pagination-bar {
+      margin-top: 26px;
+      padding-top: 18px;
+      border-top: 1px solid var(--ridge-line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .pager-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .page-btn {
+      min-width: 36px;
+      height: 36px;
+      padding: 0 11px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--bg-crest);
+      border: 1px solid var(--ridge-line);
+      color: var(--ink-2);
+      box-shadow: var(--shadow-crest);
+      transition: all 0.15s ease;
+    }
+    .page-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--ink-1); }
+    .page-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--ink-on-accent);
+    }
+    .page-btn:disabled { opacity: 0.4; cursor: default; }
+
+    /* =========================================================================
+       ANIME DETAIL PAGE + EPISODE MATRIX & BIDIRECTIONAL RANGE VISUALIZER
+       ========================================================================= */
+    .back-crumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-2);
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-crest);
+      border: 1px solid var(--ridge-line);
+      margin-bottom: 18px;
+    }
+    .back-crumb:hover { color: var(--ink-1); border-color: var(--ridge-strong); }
+
+    .series-hero {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 24px;
+      padding: 22px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-crest);
+      border: 1px solid var(--ridge-line);
+      box-shadow: var(--shadow-crest);
+      margin-bottom: 22px;
+    }
+    @media (max-width: 720px) {
+      .series-hero { grid-template-columns: 1fr; }
+    }
+    .series-poster {
+      aspect-ratio: 3 / 4.1;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--ridge-line);
+      box-shadow: var(--shadow-drift);
+    }
+    .series-poster svg { width: 100%; height: 100%; display: block; }
+    .series-meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0 12px;
+    }
+    .meta-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-trough);
+      color: var(--ink-1);
+    }
+    .subfolder-preview {
+      margin-top: 14px;
+      padding: 11px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-trough);
+      box-shadow: var(--shadow-trough);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .subfolder-preview b { color: var(--accent); }
+
+    /* Minimal Artistic Batch & Format Control Bar */
+    .composer-strip {
+      padding: 20px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-crest);
+      border: 1px solid var(--ridge-line);
+      box-shadow: var(--shadow-crest);
+      margin-bottom: 20px;
+      display: grid;
+      gap: 16px;
+    }
+    .range-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) auto;
+      gap: 12px;
+      align-items: end;
+    }
+    @media (max-width: 760px) {
+      .range-row { grid-template-columns: 1fr; }
+    }
+    .field-lbl {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: var(--ink-1);
+    }
+    .field-lbl span {
+      font-family: var(--font-mono);
+      font-weight: 500;
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+    .trough-input {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 44px;
+      padding: 0 13px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-trough);
+      box-shadow: var(--shadow-trough);
+      border: 1px solid transparent;
+    }
+    .trough-input:focus-within {
+      background: var(--bg-crest);
+      border-color: var(--accent);
+    }
+    .trough-input input {
+      flex: 1;
+      border: 0;
+      outline: none;
+      background: transparent;
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+    }
+    .options-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--ridge-line);
+    }
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-trough);
+      box-shadow: var(--shadow-trough);
+      gap: 3px;
+    }
+    .segmented button {
+      padding: 6px 11px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: calc(var(--radius-sm) - 2px);
+      color: var(--ink-2);
+      transition: all 0.14s ease;
+    }
+    .segmented button.on {
+      background: var(--bg-crest);
+      color: var(--ink-1);
+      box-shadow: var(--shadow-crest);
+    }
+    .queue-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 20px;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      color: var(--ink-on-accent);
+      font-weight: 700;
+      font-size: 13.5px;
+      box-shadow: 0 8px 20px -6px var(--accent-ring);
+      transition: transform 0.14s ease, background 0.14s ease;
+    }
+    .queue-cta:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
+    .queue-cta:disabled { opacity: 0.45; cursor: default; }
+
+    /* Interactive Episode Snow-Matrix Grid */
+    .matrix-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .ep-matrix {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+      gap: 8px;
+    }
+    .ep-chit {
+      position: relative;
+      height: 50px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-trough);
+      box-shadow: var(--shadow-trough);
+      border: 1px solid transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-1);
+      transition: all 0.13s ease;
+      user-select: none;
+    }
+    .ep-chit:hover {
+      border-color: var(--ridge-strong);
+      transform: translateY(-1px);
+    }
+    .ep-chit small {
+      font-size: 9px;
+      font-weight: 500;
+      color: var(--ink-3);
+      margin-top: 1px;
+    }
+    .ep-chit.saved-ep {
+      background: var(--saved-bg);
+      color: var(--saved-ink);
+      border-color: var(--saved-border);
+      box-shadow: none;
+    }
+    .ep-chit.saved-ep small { color: var(--saved-ink); }
+    .ep-chit.picked {
+      background: var(--accent);
+      color: var(--ink-on-accent);
+      border-color: var(--accent);
+      box-shadow: 0 6px 14px -4px var(--accent-ring);
+      transform: translateY(-2px);
+    }
+    .ep-chit.picked small { color: var(--ink-on-accent); opacity: 0.88; }
+
+    /* =========================================================================
+       QUEUE SIDEBAR — DISTINCT VISUALS FOR ACTIVE, QUEUED, SAVED & CANCELLED
+       ========================================================================= */
+    .q-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .q-header h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-style: var(--display-italic);
+      font-size: 25px;
+      letter-spacing: var(--display-tracking);
+    }
+    .q-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .q-stat {
+      padding: 8px 9px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-trough);
+      box-shadow: var(--shadow-trough);
+    }
+    .q-stat b {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 16px;
+    }
+    .q-stat span {
+      font-size: 10.5px;
+      color: var(--ink-2);
+    }
+    .q-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--ridge-line);
+    }
+    .q-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    /* Distinct Visual Treatments per Status! */
+    .q-card {
+      position: relative;
+      padding: 12px 13px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--ridge-line);
+      background: var(--bg-crest);
+      box-shadow: var(--shadow-crest);
+      transition: all 0.18s ease;
+    }
+    /* Active Downloading: Luminous accent rim + live stage stepper */
+    .q-card.st-running {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-crest);
+    }
+    /* Queued: Clean crisp snow-crest card */
+    .q-card.st-queued {
+      background: var(--bg-crest);
+    }
+    /* Done / Saved: Serene glacial archival tint + subfolder stamp */
+    .q-card.st-saved {
+      background: var(--saved-bg);
+      border-color: var(--saved-border);
+      box-shadow: none;
+    }
+    /* Cancelled: Recessed drifted-over snow trough, dashed border, muted strikethrough title */
+    .q-card.st-cancelled {
+      background: var(--cancel-bg);
+      border: 1px dashed var(--cancel-border);
+      box-shadow: none;
+      opacity: 0.82;
+    }
+    .q-card.st-cancelled .q-item-title {
+      text-decoration: line-through;
+      color: var(--cancel-ink);
+    }
+    /* Failed: Alert tint */
+    .q-card.st-error {
+      background: var(--error-bg);
+      border-color: var(--accent-ring);
+    }
+
+    .q-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .q-ep-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 4px;
+      background: var(--bg-trough);
+      color: var(--ink-1);
+      flex: none;
+    }
+    .st-saved .q-ep-num { background: rgba(255,255,255,0.45); color: var(--saved-ink); }
+    .st-cancelled .q-ep-num { opacity: 0.65; }
+
+    .q-item-title {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.3;
+      flex: 1;
+      min-width: 0;
+    }
+    .q-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: none;
+    }
+    .q-icon-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 5px;
+      display: grid;
+      place-items: center;
+      color: var(--ink-2);
+      border: 1px solid transparent;
+      font-size: 13px;
+      transition: all 0.14s ease;
+    }
+    .q-icon-btn:hover {
+      background: var(--bg-crest);
+      border-color: var(--ridge-strong);
+      color: var(--ink-1);
+    }
+    .q-card-sub {
+      margin-top: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-2);
+    }
+    .status-chip {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-size: 9.5px;
+    }
+    .st-running .status-chip { background: var(--accent); color: var(--ink-on-accent); }
+    .st-queued .status-chip { background: var(--bg-trough); color: var(--ink-2); }
+    .st-saved .status-chip { background: rgba(255,255,255,0.55); color: var(--saved-ink); }
+    .st-cancelled .status-chip { background: rgba(0,0,0,0.06); color: var(--cancel-ink); }
+
+    .stage-track {
+      margin-top: 9px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+    .stage-step {
+      height: 4px;
+      border-radius: 99px;
+      background: var(--bg-trough-deep);
+      overflow: hidden;
+    }
+    .stage-step.done { background: var(--accent); }
+    .stage-step.pulsing {
+      background: linear-gradient(90deg, var(--accent) 0%, var(--accent-2) 50%, var(--accent) 100%);
+      background-size: 200% 100%;
+      animation: driftPulse 1.6s linear infinite;
+    }
+    @keyframes driftPulse {
+      from { background-position: 0% 0; }
+      to { background-position: 200% 0; }
+    }
+    .folder-crumb-mini {
+      margin-top: 6px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--saved-ink);
+      opacity: 0.9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Toast & Selection Modal Banner */
+    .toast-banner {
+      position: fixed;
+      bottom: 22px;
+      right: 24px;
+      z-index: 300;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      background: var(--ink-1);
+      color: var(--bg-crest);
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: var(--shadow-drift);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transform: translateY(16px);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+    }
+    .toast-banner.visible {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .toast-banner button {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: var(--accent);
+      color: var(--ink-on-accent);
+    }
+
+    /* Selection Confirmation Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 400;
+      background: rgba(8, 11, 16, 0.62);
+      backdrop-filter: blur(8px);
+      display: none;
+      place-items: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal-card {
+      max-width: 540px;
+      width: 100%;
+      background: var(--bg-crest);
+      color: var(--ink-1);
+      border: 1.5px solid var(--accent);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      box-shadow: var(--shadow-drift);
+    }
+    .copy-box {
+      margin: 14px 0;
+      padding: 13px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-trough);
+      box-shadow: var(--shadow-trough);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <!-- SVG Noise Filter generated into data-URI by script + Saltation Wind-Snow Canvas -->
+  <div class="snow-grain-overlay" id="grain-overlay" aria-hidden="true"></div>
+  <canvas id="saltation-canvas" aria-hidden="true"></canvas>
+  <!-- =========================================================================
+       STICKY DESIGN SYSTEM STUDIO BAR
+       ========================================================================= -->
+  <header class="studio-switcher">
+    <div class="studio-switcher-inner">
+      <div class="switcher-kicker">
+        <span class="switcher-pill-tag">Episode Desk v3 · Design System Studio</span>
+        <span class="switcher-kicker-text">Sandy-Snow Materiality · TypeScript + Modular React Preview</span>
+      </div>
+
+      <div class="theme-tabs" role="tablist" aria-label="Choose a Sandy Snow Design System">
+        <button type="button" class="theme-tab active" data-pick-theme="sastrugi" role="tab" aria-selected="true">
+          <span class="theme-swatch-dot" style="background: linear-gradient(135deg, #fcfbf8 50%, #df4322 50%);"></span>
+          01 · Sastrugi
+        </button>
+        <button type="button" class="theme-tab" data-pick-theme="kona" role="tab" aria-selected="false">
+          <span class="theme-swatch-dot" style="background: linear-gradient(135deg, #101722 50%, #f2b357 50%);"></span>
+          02 · Kona Nocturne
+        </button>
+        <button type="button" class="theme-tab" data-pick-theme="firn" role="tab" aria-selected="false">
+          <span class="theme-swatch-dot" style="background: linear-gradient(135deg, #eae5dc 50%, #1f665e 50%);"></span>
+          03 · Firn Archive
+        </button>
+      </div>
+
+      <div class="studio-actions">
+        <button type="button" class="meta-btn active-toggle" id="toggle-dna-btn" title="Show or hide Logo, Tokens &amp; TS/React Component Spec">
+          ◈ System DNA &amp; TS Tree
+        </button>
+        <button type="button" class="meta-btn active-toggle" id="toggle-drift-btn" title="Toggle wind-driven dry granular snow physics">
+          ≈ Wind Saltation: ON
+        </button>
+        <button type="button" class="choose-system-btn" id="open-select-modal">
+          ✓ Choose System <span id="active-num-label">01</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <!-- =========================================================================
+         SIDE-BY-SIDE 3-CONCEPT OVERVIEW STRIP
+         ========================================================================= -->
+    <section class="compare-grid" aria-label="Three Sandy-Snow Design Systems">
+      <!-- Card 1: Sastrugi -->
+      <article class="compare-card c-sastrugi selected-card" data-card-theme="sastrugi" tabindex="0">
+        <div class="compare-top">
+          <span class="compare-num">System 01 · Polar Daylight</span>
+          <span class="compare-badge" style="background:#fcebe6;color:#df4322;">Editorial Alabaster</span>
+        </div>
+        <div class="compare-logo-row">
+          <span class="brand-logo-slot" data-logo="sastrugi" data-size="42"></span>
+          <div>
+            <h2 class="compare-title" style="font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:26px;font-weight:400;">Sastrugi</h2>
+          </div>
+        </div>
+        <p class="compare-desc">
+          Inspired by katabatic wind-carved snow ridges under crisp high-noon Arctic sun. Warm non-glare chalk snow, tactile pressed snow-trough inputs, volcanic basalt type, and a razor-sharp Rescue Vermilion horizon beacon.
+        </p>
+        <div class="compare-swatches" aria-hidden="true">
+          <span style="background:#fcfbf8" title="Wind Crest #FCFBF8"></span>
+          <span style="background:#f3f0e8" title="Snowfield #F3F0E8"></span>
+          <span style="background:#e7e3d8" title="Packed Trough #E7E3D8"></span>
+          <span style="background:#14171a" title="Basalt Ink #14171A"></span>
+          <span style="background:#df4322" title="Rescue Vermilion #DF4322"></span>
+        </div>
+      </article>
+
+      <!-- Card 2: Kona Nocturne -->
+      <article class="compare-card c-kona" data-card-theme="kona" tabindex="0">
+        <div class="compare-top">
+          <span class="compare-num">System 02 · Hokkaido Blue-Hour</span>
+          <span class="compare-badge" style="background:rgba(242,179,87,0.16);color:#f2b357;">Subzero Cinema</span>
+        </div>
+        <div class="compare-logo-row">
+          <span class="brand-logo-slot" data-logo="kona" data-size="42"></span>
+          <div>
+            <h2 class="compare-title" style="font-family:'Syne',sans-serif;letter-spacing:-0.04em;">KONA NOCTURNE</h2>
+          </div>
+        </div>
+        <p class="compare-desc">
+          Modeled after Niseko’s ultra-dry <em>kona-yuki</em> powder dunes at twilight. Deep subzero slate-obsidian reliefs, frosted spindrift borders, glowing anime key art, and warm mountain-hut Lantern Amber controls.
+        </p>
+        <div class="compare-swatches" aria-hidden="true">
+          <span style="background:#0b0f16" title="Polar Night #0B0F16"></span>
+          <span style="background:#141c27" title="Drift Slate #141C27"></span>
+          <span style="background:#eef3f9" title="Kona Powder #EEF3F9"></span>
+          <span style="background:#7dd3fc" title="Ice Refraction #7DD3FC"></span>
+          <span style="background:#f2b357" title="Lantern Amber #F2B357"></span>
+        </div>
+      </article>
+
+      <!-- Card 3: Firn Archive -->
+      <article class="compare-card c-firn" data-card-theme="firn" tabindex="0">
+        <div class="compare-top">
+          <span class="compare-num">System 03 · High-Altitude Snow-Sand</span>
+          <span class="compare-badge" style="background:#dbe7e3;color:#1f665e;">Topographic Index</span>
+        </div>
+        <div class="compare-logo-row">
+          <span class="brand-logo-slot" data-logo="firn" data-size="42"></span>
+          <div>
+            <h2 class="compare-title" style="font-family:'LocalFraunces',Georgia,serif;letter-spacing:-0.03em;">Firn Archive</h2>
+          </div>
+        </div>
+        <p class="compare-desc">
+          <em>Firn</em> is ancient compressed granular snow that pours like pale desert quartz sand. Architectural 1px surveyor gridlines, stamped archival chits, deep Hiba cedar ink, and Glacial Meltwater Celadon accents.
+        </p>
+        <div class="compare-swatches" aria-hidden="true">
+          <span style="background:#f6f3ec" title="Crust #F6F3EC"></span>
+          <span style="background:#eae5dc" title="Quartz Firn #EAE5DC"></span>
+          <span style="background:#ded8cc" title="Sanded Hollow #DED8CC"></span>
+          <span style="background:#18201d" title="Cedar Charcoal #18201D"></span>
+          <span style="background:#1f665e" title="Glacial Celadon #1F665E"></span>
+        </div>
+      </article>
+    </section>
+
+    <!-- =========================================================================
+         DESIGN SYSTEM DNA: BESPOKE LOGO, SANDY-SNOW RELIEF & TS/REACT ARCHITECTURE
+         ========================================================================= -->
+    <section class="dna-panel" id="dna-panel">
+      <div class="dna-header">
+        <div>
+          <div class="dna-eyebrow" id="dna-eyebrow">DESIGN SYSTEM 01 · FULL SPECIFICATION</div>
+          <h1 class="dna-title" id="dna-title">Sastrugi — Wind-Sculpted Polar Daylight</h1>
+          <p class="dna-subtitle" id="dna-subtitle">
+            Built around dry wind-packed snow physics — zero cliché snowflake petals. Inputs and unselected episode chits sit inside debossed snow troughs; active cards rise like sunlit windward crests.
+          </p>
+        </div>
+        <button type="button" class="meta-btn show-grid-btn" id="toggle-logo-grid">
+          ⌗ Toggle Logo Construction Grid
+        </button>
+      </div>
+
+      <div class="dna-grid">
+        <!-- Column 1: Bespoke Logo & Multi-Scale Lockups -->
+        <div class="dna-card">
+          <h4>
+            <span>01 · Bespoke Brand Mark &amp; Lockup</span>
+            <span id="logo-mark-name">“The Sastrugi Aperture”</span>
+          </h4>
+          <div class="logo-stage show-grid" id="logo-stage">
+            <div id="hero-logo-render"></div>
+            <div style="font-family:var(--font-mono);font-size:11px;color:var(--ink-2);text-align:center;" id="logo-rationale">
+              16:9 cinema gate sculpted by three katabatic snow-dune contours + horizon marker beacon.
+            </div>
+          </div>
+          <div class="logo-scales">
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              <i id="scale-32"></i> 32px App
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              <i id="scale-20"></i> 20px Tab Favicon
+            </span>
+            <span>Vector SVG · Zero Raster</span>
+          </div>
+        </div>
+
+        <!-- Column 2: Sandy-Snow Material Tokens & Tactile Relief -->
+        <div class="dna-card">
+          <h4>
+            <span>02 · Sandy-Snow Material &amp; Color Tokens</span>
+            <span>AA/AAA Contrast</span>
+          </h4>
+          <div class="token-swatches" id="token-swatches"></div>
+          <div class="surface-relief-demo">
+            <div class="relief-box relief-crest">Wind Crest<br/>(Elevated)</div>
+            <div class="relief-box relief-trough">Snow Trough<br/>(Debossed)</div>
+            <div class="relief-box relief-stamp">Marker Stamp<br/>(Selected)</div>
+          </div>
+        </div>
+
+        <!-- Column 3: Modular TypeScript + React Architecture Plan -->
+        <div class="dna-card">
+          <h4>
+            <span>03 · Modular TypeScript + React Repo Plan</span>
+            <span>Strict TS + TSX</span>
+          </h4>
+          <div style="font-size:12.5px;color:var(--ink-2);">
+            Cleanly split, strongly-typed React components, hooks, and server modules ready for implementation once you pick your system:
+          </div>
+          <div class="ts-tree">
+            <div><span>web/src/</span></div>
+            <div>├─ <span>types/</span><em>anime.ts, queue.ts, preferences.ts</em></div>
+            <div>├─ <span>design/</span><em>tokens.css, BrandLogo.tsx, SnowSaltation.tsx</em></div>
+            <div>├─ <span>hooks/</span><em>useDeskState.ts, useCatalogSearch.ts, useEpisodeSelection.ts</em></div>
+            <div>├─ <span>components/layout/</span><em>TopBar.tsx, CentralSearchBar.tsx</em></div>
+            <div>├─ <span>components/browse/</span><em>ReleaseGrid.tsx, AnimeCard.tsx, PaginationBar.tsx</em></div>
+            <div>├─ <span>components/series/</span><em>SeriesHero.tsx, EpisodeMatrix.tsx, RangeComposer.tsx</em></div>
+            <div>└─ <span>components/queue/</span><em>QueueSidebar.tsx, QueueItemCard.tsx, LibraryView.tsx</em></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         INTERACTIVE EPISODE DESK v3 LIVE PROTOTYPE
+         ========================================================================= -->
+    <div class="app-frame-label">
+      <div class="app-frame-label-left">
+        <span class="pulse-dot"></span>
+        <span>Interactive Episode Desk v3 Live Prototype — Try Searching, Paginating, Selecting Episode Ranges &amp; Cleaning the Queue!</span>
+      </div>
+      <div style="font-family:var(--font-mono);font-size:11px;color:var(--ink-2);">
+        Press <b>/</b> to search · Click any anime for Episode Grid · Shift+Click tiles to paint a range
+      </div>
+    </div>
+
+    <section class="desk-app" aria-label="Episode Desk Interactive Prototype">
+      <!-- Top Bar with Brand Logo, Central AnimePahe Search & Navigation -->
+      <div class="desk-topbar">
+        <a class="desk-brand" id="proto-home-brand" role="button" tabindex="0">
+          <span id="proto-brand-logo"></span>
+          <span class="desk-brand-word">
+            <strong>Episode Desk</strong>
+            <small>Autonomous AnimePahe Studio</small>
+          </span>
+        </a>
+
+        <div class="central-search-wrap">
+          <div class="central-search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input
+              id="proto-search-input"
+              type="search"
+              placeholder="Search AnimePahe series with cover art (e.g. Hunter, Frieren, Dandadan)…"
+              aria-label="Central AnimePahe Search"
+            />
+            <button type="button" id="clear-search-btn" class="chip-btn" style="display:none;padding:2px 7px;">Clear</button>
+            <span class="kbd-hint">/</span>
+          </div>
+        </div>
+
+        <nav class="desk-nav" aria-label="Prototype Views">
+          <button type="button" class="nav-btn current" data-view-btn="browse">Releases</button>
+          <button type="button" class="nav-btn" data-view-btn="series">Anime Page</button>
+          <button type="button" class="nav-btn" data-view-btn="prefs">Folder &amp; Prefs</button>
+          <span class="sync-status" title="Connected autonomously to AnimePahe via Brave Session">
+            <i></i> AnimePahe Synced
+          </span>
+        </nav>
+      </div>
+
+      <!-- Main Workspace + Persistent Queue -->
+      <div class="desk-body">
+        <div class="desk-stage" id="proto-stage">
+          <!-- Rendered dynamically by interactive prototype controller below -->
+        </div>
+
+        <aside class="desk-sidebar" aria-label="Download Queue">
+          <div class="q-header">
+            <h3>Download Queue</h3>
+            <button type="button" class="chip-btn" id="q-pause-btn">⏸ Pause</button>
+          </div>
+
+          <div class="q-stats" id="q-stats"></div>
+
+          <div class="q-toolbar">
+            <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--ink-2);" id="q-subfolder-hint">
+              Auto-subfolder: ON · Docs temp cleanup: ON
+            </span>
+            <button type="button" class="chip-btn" id="sweep-finished-btn" title="Remove all Done &amp; Cancelled items from queue (keeps files in Library)">
+              Sweep Done/Cancelled
+            </button>
+          </div>
+
+          <ul class="q-list" id="q-list"></ul>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- Undo / Feedback Toast -->
+  <div class="toast-banner" id="toast-banner" role="status" aria-live="polite">
+    <span id="toast-text">Action completed.</span>
+    <button type="button" id="toast-undo-btn" style="display:none;">Undo</button>
+  </div>
+
+  <!-- Choose Design System Modal -->
+  <div class="modal-backdrop" id="select-modal" role="dialog" aria-modal="true" aria-labelledby="modal-heading">
+    <div class="modal-card">
+      <div class="dna-eyebrow">READY TO BUILD IN TYPESCRIPT + MODULAR REACT</div>
+      <h2 id="modal-heading" style="margin:4px 0 8px;font-family:var(--font-display);font-style:var(--display-italic);font-size:32px;">
+        Lock in <span id="modal-sys-name">Sastrugi</span>?
+      </h2>
+      <p style="margin:0;font-size:13.5px;color:var(--ink-2);">
+        Copy the message below (or tell me in chat if you want to mix any logo/palette!) and I will immediately build the full TypeScript + modular React Episode Desk v3 with this design system.
+      </p>
+      <div class="copy-box">
+        <span id="selection-phrase">Let's go with Design System 01: Sastrugi!</span>
+        <button type="button" class="choose-system-btn" id="copy-phrase-btn" style="padding:6px 12px;">Copy Choice</button>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button type="button" class="meta-btn" id="close-modal-btn">Keep Exploring</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      // =======================================================================
+      // 1. MICRO-CRYSTALLINE SANDY-SNOW GRAIN TEXTURE (ZERO EXTERNAL FILES)
+      // =======================================================================
+      const grainCanvas = document.createElement("canvas");
+      grainCanvas.width = 180;
+      grainCanvas.height = 180;
+      const gctx = grainCanvas.getContext("2d");
+      const img = gctx.createImageData(180, 180);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const v = (Math.random() * 255) | 0;
+        img.data[i] = v;
+        img.data[i + 1] = v;
+        img.data[i + 2] = v;
+        img.data[i + 3] = 255;
+      }
+      gctx.putImageData(img, 0, 0);
+      document.getElementById("grain-overlay").style.backgroundImage =
+        `url(${grainCanvas.toDataURL("image/png")})`;
+
+      // =======================================================================
+      // 2. THREE BESPOKE GEOMETRIC BRAND LOGOS + LOCKUPS ("SANDY SNOW" CRAFT)
+      // =======================================================================
+      function renderLogoSVG(theme, size = 40, withWordmark = false) {
+        if (theme === "sastrugi") {
+          // "The Sastrugi Aperture": 35mm cinema squircle sculpted by 3 wind-carved snow ridges + vermilion beacon
+          const mark = `
+            <svg width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect x="2" y="2" width="44" height="44" rx="12" fill="#14171A"/>
+              <rect x="7" y="10" width="34" height="28" rx="5" fill="#1E2328" stroke="#363D45" stroke-width="1"/>
+              <circle cx="33.5" cy="16.5" r="3.2" fill="#DF4322"/>
+              <path d="M7 28.5C14.5 24.5 22 25.2 29.5 28.8C34.2 31 37.8 30.4 41 28.6V33C41 35.7614 38.7614 38 36 38H12C9.23858 38 7 35.7614 7 33V28.5Z" fill="#E7E3D8"/>
+              <path d="M7 31.8C15.5 28.2 25.5 32.8 41 26.2V33C41 35.7614 38.7614 38 36 38H12C9.23858 38 7 35.7614 7 33V31.8Z" fill="#FCFBF8"/>
+              <path d="M12 34.5C20 31.8 29 34.8 38 31.5" stroke="#CFC9B8" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>`;
+          if (!withWordmark) return mark;
+          return `<div style="display:inline-flex;align-items:center;gap:14px;">
+            ${mark}
+            <div style="text-align:left;">
+              <div style="font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:34px;line-height:0.95;letter-spacing:-0.02em;">Episode Desk</div>
+              <div style="font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;opacity:0.65;margin-top:3px;">SASTRUGI · STUDIO 01</div>
+            </div>
+          </div>`;
+        }
+
+        if (theme === "kona") {
+          // "The Spindrift Prism": Sheared nocturnal powder dunes forming a negative-space projection gate
+          const mark = `
+            <svg width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect x="2" y="2" width="44" height="44" rx="10" fill="#0B0F16" stroke="#28374D" stroke-width="1.5"/>
+              <path d="M10 14L27 14L21 34H10V14Z" fill="#EEF3F9"/>
+              <path d="M24.5 18.5L39 24L21.5 34L24.5 18.5Z" fill="#F2B357"/>
+              <line x1="8" y1="29" x2="40" y2="29" stroke="#0B0F16" stroke-width="1.6"/>
+              <line x1="8" y1="32.2" x2="36" y2="32.2" stroke="#7DD3FC" stroke-width="1.1" stroke-dasharray="3 2"/>
+              <circle cx="36.5" cy="13.5" r="2.2" fill="#7DD3FC"/>
+            </svg>`;
+          if (!withWordmark) return mark;
+          return `<div style="display:inline-flex;align-items:center;gap:14px;">
+            ${mark}
+            <div style="text-align:left;">
+              <div style="font-family:'Syne',sans-serif;font-weight:800;font-size:24px;line-height:1;letter-spacing:-0.04em;">EPISODE DESK</div>
+              <div style="font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#7DD3FC;margin-top:4px;">KONA NOCTURNE · 02</div>
+            </div>
+          </div>`;
+        }
+
+        // firn: "The Topographic Seal" — Cartographer's snow-sandhorizon stamp + sprocket gate
+        const mark = `
+          <svg width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="43" height="43" rx="4" fill="#F6F3EC" stroke="#18201D" stroke-width="2"/>
+            <path d="M6 6H42V24.5C34 21 26 28.5 17 26C12 24.6 8.8 25.5 6 27V6Z" fill="#18201D"/>
+            <rect x="18" y="11" width="12" height="7.5" rx="1" stroke="#F6F3EC" stroke-width="1.5"/>
+            <circle cx="35" cy="14.5" r="2.5" fill="#1F665E"/>
+            <path d="M8 32.5C16 29.5 26 35 40 30.5" stroke="#1F665E" stroke-width="1.6"/>
+            <path d="M8 37.5C18 35.2 28 39.2 40 36" stroke="#18201D" stroke-width="1.2" stroke-dasharray="2 2.2"/>
+          </svg>`;
+        if (!withWordmark) return mark;
+        return `<div style="display:inline-flex;align-items:center;gap:14px;">
+          ${mark}
+          <div style="text-align:left;">
+            <div style="font-family:'LocalFraunces',Georgia,serif;font-weight:600;font-size:28px;line-height:0.98;letter-spacing:-0.03em;">Episode Desk</div>
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:0.16em;text-transform:uppercase;color:#1F665E;margin-top:4px;">FIRN ARCHIVE · NO. 03</div>
+          </div>
+        </div>`;
+      }
+
+      // =======================================================================
+      // 3. SYSTEM SPECIFICATION METADATA
+      // =======================================================================
+      const SYSTEMS = {
+        sastrugi: {
+          num: "01",
+          name: "Sastrugi",
+          eyebrow: "DESIGN SYSTEM 01 · POLAR DAYLIGHT SPECIFICATION",
+          title: "Sastrugi — Wind-Sculpted Polar Daylight",
+          subtitle: "Warm chalk-alabaster snowpack sculpted by katabatic ridges, paired with volcanic basalt typography and International Rescue Vermilion markers.",
+          markName: "“The Sastrugi Aperture”",
+          rationale: "35mm cinema gate carved by three wind-packed snow contours + vermilion survey beacon.",
+          phrase: "Let's go with Design System 01: Sastrugi!",
+          tokens: [
+            ["Snow Crest", "#FCFBF8"],
+            ["Snowfield", "#F3F0E8"],
+            ["Packed Trough", "#E7E3D8"],
+            ["Basalt Ink", "#14171A"],
+            ["Rescue Vermilion", "#DF4322"],
+            ["Glacial Saved", "#19563F"],
+          ],
+        },
+        kona: {
+          num: "02",
+          name: "Kona Nocturne",
+          eyebrow: "DESIGN SYSTEM 02 · HOKKAIDO BLUE-HOUR SPECIFICATION",
+          title: "Kona Nocturne — Subzero Powder & Lantern Amber",
+          subtitle: "Inspired by dry Niseko kona-yuki powder dunes at polar twilight. Deep obsidian-slate snow reliefs let anime key art glow like a darkroom projection.",
+          markName: "“The Spindrift Prism”",
+          rationale: "Oblique powder prisms sheared at 18° creating an optical Play beam over horizontal snow strata.",
+          phrase: "Let's go with Design System 02: Kona Nocturne!",
+          tokens: [
+            ["Polar Night", "#0B0F16"],
+            ["Drift Slate", "#141C27"],
+            ["Kona Powder", "#EEF3F9"],
+            ["Lantern Amber", "#F2B357"],
+            ["Ice Refraction", "#7DD3FC"],
+            ["Aurora Saved", "#6EE7D2"],
+          ],
+        },
+        firn: {
+          num: "03",
+          name: "Firn Archive",
+          eyebrow: "DESIGN SYSTEM 03 · HIGH-ALTITUDE SNOW-SAND SPECIFICATION",
+          title: "Firn Archive — Granular Quartz Snow & Glacial Celadon",
+          subtitle: "Firn is ancient granular snow compressed until it pours like pale desert sand. Framed with crisp 1px topographic coordinates and stamped index chits.",
+          markName: "“The Topographic Seal”",
+          rationale: "Surveyor's horizon seal split between cedar sky and stippled firn snow-sand contours.",
+          phrase: "Let's go with Design System 03: Firn Archive!",
+          tokens: [
+            ["Dry Crust", "#F6F3EC"],
+            ["Quartz Firn", "#EAE5DC"],
+            ["Sanded Hollow", "#DED8CC"],
+            ["Cedar Ink", "#18201D"],
+            ["Glacial Celadon", "#1F665E"],
+            ["Kiln Terracotta", "#B85D3B"],
+          ],
+        },
+      };
+
+      // =======================================================================
+      // 4. PROCEDURAL ANIME KEY-ART ILLUSTRATOR (CRISP OFFLINE VECTOR ART)
+      // =======================================================================
+      const CATALOG = [
+        { id: "hxh-2011", title: "Hunter x Hunter (2011)", jp: "ハンター×ハンター", year: 2011, type: "TV", studio: "Madhouse", totalEps: 148, latestEp: 148, time: "Archive · Complete", palette: ["#0f292e", "#1d5c63", "#e8f1e4", "#f06449"], savedEps: [71, 72], synopsis: "Gon Freecss sets out across uncharted snowfields, seas, and towers to become a Hunter and find his father Ging. Verified live 1080p workflow.", page: 1 },
+        { id: "frieren", title: "Frieren: Beyond Journey's End", jp: "葬送のフリーレン", year: 2023, type: "TV", studio: "Madhouse", totalEps: 28, latestEp: 28, time: "14m ago", palette: ["#1b2a41", "#4b6b94", "#eef4fa", "#7dd3fc"], savedEps: [1, 2, 3], synopsis: "After a ten-year quest defeats the Demon King, elven mage Frieren retraces her party's footsteps north into the snowbound lands of Aureole.", page: 1 },
+        { id: "dandadan", title: "Dandadan", jp: "ダンダダン", year: 2024, type: "TV", studio: "Science SARU", totalEps: 12, latestEp: 12, time: "38m ago", palette: ["#231123", "#7c1d54", "#fdf0d5", "#ff4d6d"], savedEps: [], synopsis: "Momo Ayase and Okarun collide with turbo-charged spirits and extraterrestrials in a kinetic neon-drenched supernatural sprint.", page: 1 },
+        { id: "bleach-tybw", title: "Bleach: Thousand-Year Blood War", jp: "千年血戦篇", year: 2024, type: "TV", studio: "Pierrot Films", totalEps: 40, latestEp: 38, time: "1h ago", palette: ["#0d1321", "#1d2d44", "#f0ebd8", "#e63946"], savedEps: [36, 37], synopsis: "Soul Society faces the frozen Wandenreich empire in high-contrast shadow, reiatsu, and snow-white Quincy architecture.", page: 1 },
+        { id: "orb", title: "Orb: On the Movements of the Earth", jp: "チ。―地球の運動について―", year: 2024, type: "TV", studio: "Madhouse", totalEps: 25, latestEp: 14, time: "2h ago", palette: ["#101422", "#283655", "#f4efe6", "#f4b860"], savedEps: [], synopsis: "Beneath a piercing winter starfield, forbidden astronomers risk everything to prove heliocentrism.", page: 1 },
+        { id: "dungeon-meshi", title: "Delicious in Dungeon", jp: "ダンジョン飯", year: 2024, type: "TV", studio: "Trigger", totalEps: 24, latestEp: 24, time: "3h ago", palette: ["#1e2f23", "#3a5a40", "#f6f1e3", "#e07a5f"], savedEps: [1], synopsis: "Laios and his party descend through frost-bound subterranean levels, cooking monsters to survive and rescue Falin.", page: 1 },
+
+        // Page 2 Releases
+        { id: "vinland-2", title: "Vinland Saga Season 2", jp: "ヴィンランド・サガ", year: 2023, type: "TV", studio: "MAPPA", totalEps: 24, latestEp: 24, time: "5h ago", palette: ["#1c252c", "#465a65", "#edf0ec", "#d4a373"], savedEps: [], synopsis: "Across windswept northern frost and wheat fields, Thorfinn seeks redemption and a land free of war.", page: 2 },
+        { id: "chainsaw", title: "Chainsaw Man", jp: "チェンソーマン", year: 2022, type: "TV", studio: "MAPPA", totalEps: 12, latestEp: 12, time: "6h ago", palette: ["#1f1318", "#5e1f28", "#f7ede2", "#f28482"], savedEps: [1, 2, 3, 4], synopsis: "Denji merges with Pochita to hunt devils in a gritty 35mm-framed cinematic adaptation.", page: 2 },
+        { id: "mob-3", title: "Mob Psycho 100 III", jp: "モブサイコ100", year: 2022, type: "TV", studio: "Bones", totalEps: 12, latestEp: 12, time: "8h ago", palette: ["#141b2d", "#3a4e7a", "#eef2ff", "#80ed99"], savedEps: [], synopsis: "Shigeo Kageyama confronts his 100% psychic threshold and his own quiet humanity.", page: 2 },
+        { id: "edgerunners", title: "Cyberpunk: Edgerunners", jp: "エッジランナーズ", year: 2022, type: "ONA", studio: "Trigger", totalEps: 10, latestEp: 10, time: "9h ago", palette: ["#120d26", "#3a1c71", "#f8f9fa", "#f9c74f"], savedEps: [], synopsis: "A street kid trying to survive in a technology-obsessed future city risks everything to reach the moon.", page: 2 },
+        { id: "bocchi", title: "Bocchi the Rock!", jp: "ぼっち・ざ・ろっく！", year: 2022, type: "TV", studio: "CloverWorks", totalEps: 12, latestEp: 12, time: "11h ago", palette: ["#24192c", "#523a68", "#fff5f8", "#ff70a6"], savedEps: [], synopsis: "Shy guitarist Hitori Gotoh finds her voice inside Starry's underground live house.", page: 2 },
+        { id: "jjk-2", title: "Jujutsu Kaisen Season 2", jp: "呪術廻戦", year: 2023, type: "TV", studio: "MAPPA", totalEps: 23, latestEp: 23, time: "13h ago", palette: ["#0e1726", "#1e3a5f", "#e8eef5", "#4ea8de"], savedEps: [], synopsis: "Hidden Inventory and the Shibuya Incident unfold in razor-sharp choreography.", page: 2 },
+
+        // Page 3 + Search Edition Disambiguation items!
+        { id: "hxh-1999", title: "Hunter x Hunter", jp: "ハンター×ハンター 1999", year: 1999, type: "TV", studio: "Nippon Animation", totalEps: 62, latestEp: 62, time: "1999 Cel Edition", palette: ["#1d242b", "#3d4f5c", "#ebe6dc", "#c97b63"], savedEps: [], synopsis: "Original 1999 cel-animated television adaptation — shown automatically in search results so you always distinguish editions.", page: 3 },
+        { id: "hxh-movie", title: "Hunter x Hunter Movie: Phantom Rouge", jp: "緋色の幻影", year: 2013, type: "Movie", studio: "Madhouse", totalEps: 1, latestEp: 1, time: "Theatrical · 2013", palette: ["#291418", "#6b2737", "#f5ebe9", "#e04826"], savedEps: [], synopsis: "Feature film installment of Hunter x Hunter — clearly badged as Movie · 2013 in search.", page: 3 },
+        { id: "mushishi", title: "Mushishi: Next Passage", jp: "蟲師 続章", year: 2014, type: "TV", studio: "Artland", totalEps: 20, latestEp: 20, time: "1d ago", palette: ["#142421", "#2d4c46", "#edf2ef", "#95d5b2"], savedEps: [1, 2], synopsis: "Ginko wanders quiet snow-draped mountain villages studying ethereal Mushi.", page: 3 },
+        { id: "pingpong", title: "Ping Pong the Animation", jp: "ピンポン", year: 2014, type: "TV", studio: "Tatsunoko", totalEps: 11, latestEp: 11, time: "1d ago", palette: ["#1c1d21", "#3e424b", "#f4f3ee", "#e63946"], savedEps: [], synopsis: "Masaaki Yuasa's expressive ink-line masterpiece of speed, talent, and devotion.", page: 3 },
+        { id: "pluto", title: "Pluto", jp: "プルートゥ", year: 2023, type: "ONA", studio: "Studio M2", totalEps: 8, latestEp: 8, time: "2d ago", palette: ["#161b22", "#303b4a", "#eaeef2", "#d97706"], savedEps: [], synopsis: "Europol detective Gesicht investigates a string of robot and human mysteries.", page: 3 },
+        { id: "sonnyboy", title: "Sonny Boy", jp: "サニーボーイ", year: 2021, type: "TV", studio: "Madhouse", totalEps: 12, latestEp: 12, time: "2d ago", palette: ["#0d1117", "#212d40", "#f8f9fa", "#38bdf8"], savedEps: [], synopsis: "Thirty-six classmates drift through surreal pocket dimensions.", page: 3 },
+      ];
+
+      function renderAnimeArt(item, tall = false) {
+        const [c1, c2, snow, accent] = item.palette;
+        const h = tall ? 410 : 210;
+        const seed = item.id.length * 19;
+        const sunX = 75 + (seed % 180);
+        const sunY = tall ? 115 : 68;
+        return `
+          <svg viewBox="0 0 320 ${h}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="g-${item.id}-${tall?1:0}" x1="0" y1="0" x2="0.4" y2="1">
+                <stop offset="0%" stop-color="${c1}"/>
+                <stop offset="62%" stop-color="${c2}"/>
+                <stop offset="100%" stop-color="${snow}" stop-opacity="0.35"/>
+              </linearGradient>
+            </defs>
+            <rect width="320" height="${h}" fill="url(#g-${item.id}-${tall?1:0})"/>
+            <circle cx="${sunX}" cy="${sunY}" r="${tall ? 48 : 32}" fill="${accent}" opacity="0.88"/>
+            <circle cx="${sunX}" cy="${sunY}" r="${tall ? 76 : 50}" fill="${accent}" opacity="0.16"/>
+            <!-- Wind-sculpted snow dunes -->
+            <path d="M0 ${h * 0.66} Q 95 ${h * 0.54}, 190 ${h * 0.68} T 320 ${h * 0.61} L 320 ${h} L 0 ${h} Z" fill="${c1}" opacity="0.55"/>
+            <path d="M0 ${h * 0.77} Q 120 ${h * 0.67}, 230 ${h * 0.79} T 320 ${h * 0.72} L 320 ${h} L 0 ${h} Z" fill="${snow}" opacity="0.92"/>
+            <path d="M0 ${h * 0.85} Q 140 ${h * 0.79}, 320 ${h * 0.88} L 320 ${h} L 0 ${h} Z" fill="#ffffff" opacity="0.55"/>
+            <!-- Subtle Katakana/Kanji art typography -->
+            <text x="16" y="${tall ? 38 : 28}" fill="${snow}" opacity="0.72" font-family="sans-serif" font-weight="700" font-size="${tall ? 15 : 12}" letter-spacing="2">${item.jp}</text>
+            <text x="16" y="${h - 14}" fill="${c1}" opacity="0.75" font-family="monospace" font-weight="700" font-size="10" letter-spacing="1.5">${item.studio.toUpperCase()} · ${item.year}</text>
+          </svg>`;
+      }
+
+      // =======================================================================
+      // 5. STATE & RANGE PARSER / FORMATTER (BIDIRECTIONAL SYNC!)
+      // =======================================================================
+      const state = {
+        theme: "sastrugi",
+        view: "browse", // "browse" | "series" | "prefs"
+        page: 1,
+        search: "",
+        activeSeriesId: "hxh-2011",
+        rangeText: "51-54, 58, 60",
+        selectedSet: new Set([51, 52, 53, 54, 58, 60]),
+        lastClickedEp: 60,
+        skipSaved: true,
+        quality: 1080,
+        audio: "sub",
+        fallback: true,
+        folder: "C:\\Users\\you\\Downloads\\Episode Desk",
+        paused: false,
+        undoSnapshot: null,
+        queue: [
+          { id: "q1", title: "Frieren: Beyond Journey's End", ep: 4, quality: 1080, audio: "sub", status: "running", stage: 3, detail: "Stage 3/4 · Waiting for Kwik stream…" },
+          { id: "q2", title: "Frieren: Beyond Journey's End", ep: 5, quality: 1080, audio: "sub", status: "queued", stage: 0, detail: "Waiting in queue" },
+          { id: "q3", title: "Hunter x Hunter (2011)", ep: 72, quality: 1080, audio: "sub", status: "saved", stage: 4, detail: "Saved · Hunter x Hunter (2011)\\E72" },
+          { id: "q4", title: "Dandadan", ep: 9, quality: 1080, audio: "sub", status: "cancelled", stage: 0, detail: "Cancelled by user" },
+        ],
+      };
+
+      function parseRangeString(str, maxEp) {
+        const set = new Set();
+        if (!str.trim()) return { set, error: "" };
+        for (const raw of str.split(",")) {
+          const part = raw.trim();
+          if (!part) continue;
+          const m = /^(\d+)(?:\s*[-–]\s*(\d+))?$/.exec(part);
+          if (!m) return { set, error: "Use numbers or ranges like 1-6, 9, 12." };
+          const a = Number(m[1]);
+          const b = Number(m[2] ?? m[1]);
+          if (a < 1 || b < a || b > maxEp) {
+            return { set, error: `Choose ascending episodes between 1 and ${maxEp}.` };
+          }
+          for (let n = a; n <= b && set.size < 500; n++) set.add(n);
+        }
+        return { set, error: "" };
+      }
+
+      function setToRangeString(set) {
+        const sorted = [...set].sort((a, b) => a - b);
+        if (!sorted.length) return "";
+        const chunks = [];
+        let start = sorted[0], prev = sorted[0];
+        for (let i = 1; i <= sorted.length; i++) {
+          if (sorted[i] === prev + 1) {
+            prev = sorted[i];
+          } else {
+            chunks.push(start === prev ? `${start}` : `${start}-${prev}`);
+            start = prev = sorted[i];
+          }
+        }
+        return chunks.join(", ");
+      }
+
+      // =======================================================================
+      // 6. TOAST HELPER
+      // =======================================================================
+      let toastTimer;
+      function showToast(message, undoFn = null) {
+        const banner = document.getElementById("toast-banner");
+        const txt = document.getElementById("toast-text");
+        const undoBtn = document.getElementById("toast-undo-btn");
+        txt.textContent = message;
+        if (undoFn) {
+          undoBtn.style.display = "inline-block";
+          undoBtn.onclick = () => {
+            undoFn();
+            banner.classList.remove("visible");
+          };
+        } else {
+          undoBtn.style.display = "none";
+        }
+        banner.classList.add("visible");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => banner.classList.remove("visible"), 4500);
+      }
+
+      // =======================================================================
+      // 7. RENDER FUNCTIONS (DNA SPEC + PROTOTYPE VIEWS + QUEUE)
+      // =======================================================================
+      function applyTheme(theme) {
+        state.theme = theme;
+        document.documentElement.setAttribute("data-theme", theme);
+        const spec = SYSTEMS[theme];
+
+        // Tabs & compare cards
+        document.querySelectorAll("[data-pick-theme]").forEach((btn) => {
+          const on = btn.dataset.pickTheme === theme;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-selected", String(on));
+        });
+        document.querySelectorAll("[data-card-theme]").forEach((card) => {
+          card.classList.toggle("selected-card", card.dataset.cardTheme === theme);
+        });
+
+        document.getElementById("active-num-label").textContent = spec.num;
+        document.getElementById("dna-eyebrow").textContent = spec.eyebrow;
+        document.getElementById("dna-title").textContent = spec.title;
+        document.getElementById("dna-subtitle").textContent = spec.subtitle;
+        document.getElementById("logo-mark-name").textContent = spec.markName;
+        document.getElementById("logo-rationale").textContent = spec.rationale;
+        document.getElementById("hero-logo-render").innerHTML = renderLogoSVG(theme, 64, true);
+        document.getElementById("scale-32").innerHTML = renderLogoSVG(theme, 30, false);
+        document.getElementById("scale-20").innerHTML = renderLogoSVG(theme, 20, false);
+        document.getElementById("proto-brand-logo").innerHTML = renderLogoSVG(theme, 36, false);
+
+        document.getElementById("modal-sys-name").textContent = `${spec.num} · ${spec.name}`;
+        document.getElementById("selection-phrase").textContent = spec.phrase;
+
+        document.getElementById("token-swatches").innerHTML = spec.tokens
+          .map(
+            ([label, hex]) => `
+            <div class="token-chip">
+              <span class="token-color" style="background:${hex}"></span>
+              <div class="token-meta"><b>${label}</b><code>${hex}</code></div>
+            </div>`
+          )
+          .join("");
+      }
+
+      function renderNavState() {
+        document.querySelectorAll("[data-view-btn]").forEach((b) => {
+          b.classList.toggle("current", b.dataset.viewBtn === state.view);
+        });
+        document.getElementById("clear-search-btn").style.display = state.search ? "inline-block" : "none";
+      }
+
+      function openSeries(id) {
+        state.activeSeriesId = id;
+        const series = CATALOG.find((x) => x.id === id) || CATALOG[0];
+        const maxDefault = Math.min(series.totalEps, 4);
+        if (id === "hxh-2011") {
+          state.selectedSet = new Set([51, 52, 53, 54, 58, 60]);
+        } else {
+          const def = [];
+          for (let i = 1; i <= maxDefault; i++) def.push(i);
+          state.selectedSet = new Set(def);
+        }
+        state.rangeText = setToRangeString(state.selectedSet);
+        state.view = "series";
+        renderAll();
+      }
+
+      function renderBrowseStage() {
+        const q = state.search.trim().toLowerCase();
+        const isSearching = q.length > 0;
+        const items = isSearching
+          ? CATALOG.filter((x) => (x.title + " " + x.jp + " " + x.year + " " + x.studio).toLowerCase().includes(q))
+          : CATALOG.filter((x) => x.page === state.page);
+
+        return `
+          <div class="stage-header">
+            <div>
+              <div class="stage-kicker">
+                <span>${isSearching ? "ANIMEPAHE LIVE SEARCH · POSTER EDITION MATCHING" : `AUTONOMOUS ANIMEPAHE FEED · PAGE ${state.page} OF 3`}</span>
+              </div>
+              <h2 class="stage-title">
+                ${isSearching ? `Search results for “${state.search}”` : "Latest Airing &amp; Catalogue Releases"}
+              </h2>
+              <div class="quick-search-chips">
+                <span style="font-size:11.5px;color:var(--ink-2);margin-right:4px;">Try search:</span>
+                <button type="button" class="chip-btn" data-quick-q="Hunter">Hunter (3 Editions!)</button>
+                <button type="button" class="chip-btn" data-quick-q="Frieren">Frieren</button>
+                <button type="button" class="chip-btn" data-quick-q="Dandadan">Dandadan</button>
+                <button type="button" class="chip-btn" data-quick-q="Madhouse">Madhouse</button>
+                ${isSearching ? `<button type="button" class="chip-btn" data-quick-q="">← Back to Page ${state.page}</button>` : ""}
+              </div>
+            </div>
+          </div>
+
+          ${
+            !items.length
+              ? `<div style="padding:48px 20px;text-align:center;color:var(--ink-2);">
+                   No matching series on AnimePahe for “${state.search}”. Try “Hunter” or “Frieren”.
+                 </div>`
+              : `<div class="release-grid">
+                  ${items
+                    .map(
+                      (item) => `
+                    <button type="button" class="anime-card" data-open-series="${item.id}">
+                      <div class="art-frame ${isSearching ? "poster-ratio" : ""}">
+                        ${renderAnimeArt(item, false)}
+                        ${item.savedEps.length ? `<span class="in-lib-flag">✓ ${item.savedEps.length} Saved</span>` : ""}
+                        <span class="res-pill-overlay">${item.type} · ${item.year}</span>
+                        <span class="ep-pill-overlay">${
+                          isSearching ? `${item.totalEps} ${item.totalEps === 1 ? "Episode" : "Episodes"}` : `EP ${item.latestEp} · 1080p`
+                        }</span>
+                      </div>
+                      <div class="anime-card-body">
+                        <div class="anime-card-title">${item.title}</div>
+                        <div class="anime-card-meta">
+                          <span>${item.studio}</span>
+                          <span>${item.time}</span>
+                        </div>
+                      </div>
+                    </button>`
+                    )
+                    .join("")}
+                 </div>`
+          }
+
+          ${
+            !isSearching
+              ? `<div class="pagination-bar">
+                   <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--ink-2);">
+                     Mirroring <b>animepahe.pw/?page=${state.page}</b> autonomously via Brave session
+                   </span>
+                   <div class="pager-controls">
+                     <button type="button" class="page-btn" data-goto-page="${state.page - 1}" ${state.page <= 1 ? "disabled" : ""}>← Prev</button>
+                     ${[1, 2, 3]
+                       .map(
+                         (n) => `<button type="button" class="page-btn ${n === state.page ? "active" : ""}" data-goto-page="${n}">${n}</button>`
+                       )
+                       .join("")}
+                     <button type="button" class="page-btn" data-goto-page="${state.page + 1}" ${state.page >= 3 ? "disabled" : ""}>Next →</button>
+                   </div>
+                 </div>`
+              : ""
+          }
+        `;
+      }
+
+      function renderSeriesStage() {
+        const s = CATALOG.find((x) => x.id === state.activeSeriesId) || CATALOG[0];
+        const parsed = parseRangeString(state.rangeText, s.totalEps);
+        const effectiveList = [...state.selectedSet]
+          .filter((ep) => !(state.skipSaved && s.savedEps.includes(ep)))
+          .sort((a, b) => a - b);
+
+        // Show episodes cleanly (for 148-ep HxH, show 1..90 or window around selection, or all 148 compact chits!)
+        const epButtons = [];
+        for (let ep = 1; ep <= s.totalEps; ep++) {
+          const isSaved = s.savedEps.includes(ep);
+          const isPicked = state.selectedSet.has(ep) && !(state.skipSaved && isSaved);
+          epButtons.push(`
+            <button
+              type="button"
+              class="ep-chit ${isSaved ? "saved-ep" : ""} ${isPicked ? "picked" : ""}"
+              data-ep-toggle="${ep}"
+              title="Episode ${ep}${isSaved ? " (Already in subfolder)" : ""} — Click to toggle, Shift+Click for range"
+            >
+              <span>${String(ep).padStart(2, "0")}</span>
+              <small>${isSaved ? "SAVED" : isPicked ? `${state.quality}p` : "EP"}</small>
+            </button>
+          `);
+        }
+
+        const safeFolderTitle = s.title.replace(/[<>:"/\\|?*]/g, "_");
+        return `
+          <button type="button" class="back-crumb" id="back-to-browse">
+            ← Back to AnimePahe Releases
+          </button>
+
+          <div class="series-hero">
+            <div class="series-poster">${renderAnimeArt(s, true)}</div>
+            <div>
+              <div class="stage-kicker">${s.jp} · VERIFIED ANIMEPAHE CATALOGUE</div>
+              <h2 class="stage-title">${s.title}</h2>
+              <div class="series-meta-pills">
+                <span class="meta-pill">${s.type}</span>
+                <span class="meta-pill">${s.year}</span>
+                <span class="meta-pill">${s.studio}</span>
+                <span class="meta-pill">${s.totalEps} Episodes Scanned</span>
+                ${s.savedEps.length ? `<span class="meta-pill" style="background:var(--saved-bg);color:var(--saved-ink);">✓ ${s.savedEps.length} in Library</span>` : ""}
+              </div>
+              <p style="margin:0;font-size:13.5px;color:var(--ink-2);max-width:620px;">${s.synopsis}</p>
+
+              <div class="subfolder-preview">
+                <span>Target Anime Subfolder: <b>${state.folder}\\${safeFolderTitle}\\</b></span>
+                <span style="color:var(--saved-ink);">✓ Auto-created · Documents temp cleaned</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="composer-strip">
+            <div class="range-row">
+              <div>
+                <label class="field-lbl" for="range-input-box">
+                  Episode Range or List (Live-Synced with Grid Below!)
+                  <span>${effectiveList.length} selected ${parsed.error ? "· " + parsed.error : ""}</span>
+                </label>
+                <div class="trough-input">
+                  <input
+                    id="range-input-box"
+                    type="text"
+                    value="${state.rangeText.replace(/"/g, "&quot;")}"
+                    placeholder="e.g. 1-6, 9, 12-15"
+                  />
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="meta-btn" id="sel-all-btn">All (${s.totalEps})</button>
+                <button type="button" class="meta-btn" id="sel-clear-btn">Clear</button>
+                <button type="button" class="meta-btn ${state.skipSaved ? "active-toggle" : ""}" id="toggle-skip-saved">
+                  ${state.skipSaved ? "✓ Skip Saved" : "Include Saved"}
+                </button>
+              </div>
+            </div>
+
+            <div class="options-row">
+              <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+                <div>
+                  <div style="font-size:11px;font-weight:700;margin-bottom:4px;">Resolution</div>
+                  <div class="segmented">
+                    ${[1080, 720, 480, 360]
+                      .map((q) => `<button type="button" class="${state.quality === q ? "on" : ""}" data-set-q="${q}">${q}p</button>`)
+                      .join("")}
+                  </div>
+                </div>
+                <div>
+                  <div style="font-size:11px;font-weight:700;margin-bottom:4px;">Audio</div>
+                  <div class="segmented">
+                    <button type="button" class="${state.audio === "sub" ? "on" : ""}" data-set-audio="sub">Subtitled</button>
+                    <button type="button" class="${state.audio === "dub" ? "on" : ""}" data-set-audio="dub">English Dub</button>
+                  </div>
+                </div>
+                <div>
+                  <div style="font-size:11px;font-weight:700;margin-bottom:4px;">Lower-Quality Fallback</div>
+                  <div class="segmented">
+                    <button type="button" class="${state.fallback ? "on" : ""}" data-set-fb="1">Allow</button>
+                    <button type="button" class="${!state.fallback ? "on" : ""}" data-set-fb="0">Exact Only</button>
+                  </div>
+                </div>
+              </div>
+
+              <button type="button" class="queue-cta" id="add-to-queue-btn" ${!effectiveList.length || parsed.error ? "disabled" : ""}>
+                + Queue ${effectiveList.length} ${effectiveList.length === 1 ? "Episode" : "Episodes"} →
+              </button>
+            </div>
+          </div>
+
+          <div class="matrix-head">
+            <div style="font-weight:700;font-size:13.5px;">
+              Full Episode Matrix (${s.totalEps} Episodes)
+              <span style="font-weight:400;color:var(--ink-2);font-size:12px;margin-left:8px;">
+                Click tiles or Shift+Click to paint a span
+              </span>
+            </div>
+          </div>
+          <div class="ep-matrix">${epButtons.join("")}</div>
+        `;
+      }
+
+      function renderPrefsStage() {
+        return `
+          <div class="stage-header">
+            <div>
+              <div class="stage-kicker">STORAGE &amp; CLEANUP ENGINE</div>
+              <h2 class="stage-title">Episode Desk Folder &amp; Zero-Residue Architecture</h2>
+            </div>
+          </div>
+
+          <div class="composer-strip" style="max-width:740px;">
+            <div>
+              <label class="field-lbl" for="pref-folder-input">
+                Base Episode Desk Root Folder
+                <span>Every anime automatically gets its own subfolder inside here</span>
+              </label>
+              <div class="trough-input">
+                <input id="pref-folder-input" type="text" value="${state.folder.replace(/"/g, "&quot;")}" />
+              </div>
+            </div>
+
+            <div class="ts-tree" style="margin-top:4px;">
+              <div><span>${state.folder}\\</span></div>
+              <div>├─ <span>Frieren - Beyond Journey's End\\</span></div>
+              <div>│  ├─ <em>Frieren - Beyond Journey's End - E1 - 1080p sub.mp4</em></div>
+              <div>│  └─ <em>Frieren - Beyond Journey's End - E2 - 1080p sub.mp4</em></div>
+              <div>└─ <span>Hunter x Hunter (2011)\\</span></div>
+              <div>   ├─ <em>Hunter x Hunter (2011) - E71 - 1080p sub.mp4</em></div>
+              <div>   └─ <em>Hunter x Hunter (2011) - E72 - 1080p sub.mp4</em></div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:6px;">
+              <div class="dna-card" style="padding:14px;">
+                <b style="font-size:13px;">✓ Automatic Per-Anime Subfolder</b>
+                <p style="margin:5px 0 0;font-size:12px;color:var(--ink-2);">
+                  Episode Desk sanitizes Windows-reserved characters and always places episodes cleanly inside <code>&lt;Chosen Folder&gt;\\&lt;Anime Title&gt;\\</code>.
+                </p>
+              </div>
+              <div class="dna-card" style="padding:14px;">
+                <b style="font-size:13px;">✓ No Stray Documents Folder Copies</b>
+                <p style="margin:5px 0 0;font-size:12px;color:var(--ink-2);">
+                  Once MP4/MKV bytes are verified inside your Episode Desk subfolder, Brave's temporary Save-As file in <code>Documents</code> is unlinked automatically.
+                </p>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderQueueSidebar() {
+        const counts = {
+          act: state.queue.filter((x) => x.status === "running").length,
+          wait: state.queue.filter((x) => x.status === "queued").length,
+          done: state.queue.filter((x) => x.status === "saved").length,
+          off: state.queue.filter((x) => x.status === "cancelled" || x.status === "error").length,
+        };
+        document.getElementById("q-stats").innerHTML = [
+          ["Active", counts.act],
+          ["Queued", counts.wait],
+          ["Done", counts.done],
+          ["Cancelled", counts.off],
+        ]
+          .map(([lbl, n]) => `<div class="q-stat"><b>${String(n).padStart(2, "0")}</b><span>${lbl}</span></div>`)
+          .join("");
+
+        document.getElementById("q-pause-btn").textContent = state.paused ? "▶ Resume" : "⏸ Pause";
+
+        const ul = document.getElementById("q-list");
+        if (!state.queue.length) {
+          ul.innerHTML = `<li style="padding:36px 14px;text-align:center;color:var(--ink-2);font-size:13px;border:1px dashed var(--ridge-line);border-radius:var(--radius-md);">
+            Queue is spotless. Saved files remain safely indexed in your Library &amp; anime subfolders.
+          </li>`;
+          return;
+        }
+
+        const badgeMap = {
+          running: "Downloading",
+          queued: "Queued",
+          saved: "Done · In Subfolder",
+          cancelled: "Cancelled",
+          error: "Failed",
+        };
+
+        ul.innerHTML = state.queue
+          .map(
+            (item) => `
+          <li class="q-card st-${item.status}">
+            <div class="q-card-top">
+              <span class="q-ep-num">E${item.ep}</span>
+              <div class="q-item-title">${item.title}</div>
+              <div class="q-actions">
+                ${
+                  item.status === "running"
+                    ? `<button type="button" class="q-icon-btn" data-q-op="cancel" data-q-id="${item.id}" title="Cancel active download">✕</button>`
+                    : ""
+                }
+                ${
+                  item.status === "cancelled" || item.status === "error"
+                    ? `<button type="button" class="q-icon-btn" data-q-op="retry" data-q-id="${item.id}" title="Retry episode">↺</button>`
+                    : ""
+                }
+                ${
+                  item.status !== "running"
+                    ? `<button type="button" class="q-icon-btn" data-q-op="remove" data-q-id="${item.id}" title="Remove from queue">🗑</button>`
+                    : ""
+                }
+              </div>
+            </div>
+            <div class="q-card-sub">
+              <span>${item.quality}p · ${item.audio.toUpperCase()}</span>
+              <span class="status-chip">${badgeMap[item.status]}</span>
+            </div>
+            ${
+              item.status === "running"
+                ? `<div class="stage-track" title="1: Catalogue · 2: Episode · 3: Kwik · 4: Subfolder Save">
+                     <span class="stage-step done"></span>
+                     <span class="stage-step done"></span>
+                     <span class="stage-step pulsing"></span>
+                     <span class="stage-step"></span>
+                   </div>`
+                : ""
+            }
+            ${
+              item.status === "saved"
+                ? `<div class="folder-crumb-mini">📁 …\\Episode Desk\\${item.title.replace(/[<>:"/\\|?*]/g, "_")}\\</div>`
+                : ""
+            }
+          </li>`
+          )
+          .join("");
+      }
+
+      function renderStageOnly() {
+        const el = document.getElementById("proto-stage");
+        if (state.view === "browse") el.innerHTML = renderBrowseStage();
+        else if (state.view === "series") el.innerHTML = renderSeriesStage();
+        else el.innerHTML = renderPrefsStage();
+        bindStageEvents();
+      }
+
+      function renderAll() {
+        renderNavState();
+        renderStageOnly();
+        renderQueueSidebar();
+      }
+
+      // =======================================================================
+      // 8. INTERACTIVE EVENT BINDINGS
+      // =======================================================================
+      function bindStageEvents() {
+        const stage = document.getElementById("proto-stage");
+
+        stage.querySelectorAll("[data-open-series]").forEach((card) => {
+          card.onclick = () => openSeries(card.dataset.openSeries);
+        });
+        stage.querySelectorAll("[data-goto-page]").forEach((btn) => {
+          btn.onclick = () => {
+            const p = Number(btn.dataset.gotoPage);
+            if (p >= 1 && p <= 3) {
+              state.page = p;
+              renderStageOnly();
+            }
+          };
+        });
+        stage.querySelectorAll("[data-quick-q]").forEach((chip) => {
+          chip.onclick = () => {
+            state.search = chip.dataset.quickQ;
+            document.getElementById("proto-search-input").value = state.search;
+            renderNavState();
+            renderStageOnly();
+          };
+        });
+
+        const backBtn = document.getElementById("back-to-browse");
+        if (backBtn) {
+          backBtn.onclick = () => {
+            state.view = "browse";
+            renderAll();
+          };
+        }
+
+        const rangeInput = document.getElementById("range-input-box");
+        if (rangeInput) {
+          rangeInput.oninput = (e) => {
+            state.rangeText = e.target.value;
+            const s = CATALOG.find((x) => x.id === state.activeSeriesId) || CATALOG[0];
+            const parsed = parseRangeString(state.rangeText, s.totalEps);
+            if (!parsed.error) state.selectedSet = parsed.set;
+            // Re-render matrix chits & CTA without losing cursor in input!
+            const pos = rangeInput.selectionStart;
+            renderStageOnly();
+            const fresh = document.getElementById("range-input-box");
+            if (fresh) {
+              fresh.focus();
+              fresh.setSelectionRange(pos, pos);
+            }
+          };
+        }
+
+        stage.querySelectorAll("[data-ep-toggle]").forEach((chit) => {
+          chit.onclick = (e) => {
+            const ep = Number(chit.dataset.epToggle);
+            if (e.shiftKey && state.lastClickedEp != null) {
+              const a = Math.min(state.lastClickedEp, ep);
+              const b = Math.max(state.lastClickedEp, ep);
+              for (let n = a; n <= b; n++) state.selectedSet.add(n);
+            } else if (state.selectedSet.has(ep)) {
+              state.selectedSet.delete(ep);
+            } else {
+              state.selectedSet.add(ep);
+            }
+            state.lastClickedEp = ep;
+            state.rangeText = setToRangeString(state.selectedSet);
+            renderStageOnly();
+          };
+        });
+
+        const selAll = document.getElementById("sel-all-btn");
+        if (selAll) {
+          selAll.onclick = () => {
+            const s = CATALOG.find((x) => x.id === state.activeSeriesId) || CATALOG[0];
+            const all = new Set();
+            for (let i = 1; i <= s.totalEps; i++) all.add(i);
+            state.selectedSet = all;
+            state.rangeText = `1-${s.totalEps}`;
+            renderStageOnly();
+          };
+        }
+        const selClear = document.getElementById("sel-clear-btn");
+        if (selClear) {
+          selClear.onclick = () => {
+            state.selectedSet = new Set();
+            state.rangeText = "";
+            renderStageOnly();
+          };
+        }
+        const skipBtn = document.getElementById("toggle-skip-saved");
+        if (skipBtn) {
+          skipBtn.onclick = () => {
+            state.skipSaved = !state.skipSaved;
+            renderStageOnly();
+          };
+        }
+
+        stage.querySelectorAll("[data-set-q]").forEach((b) => {
+          b.onclick = () => { state.quality = Number(b.dataset.setQ); renderStageOnly(); };
+        });
+        stage.querySelectorAll("[data-set-audio]").forEach((b) => {
+          b.onclick = () => { state.audio = b.dataset.setAudio; renderStageOnly(); };
+        });
+        stage.querySelectorAll("[data-set-fb]").forEach((b) => {
+          b.onclick = () => { state.fallback = b.dataset.setFb === "1"; renderStageOnly(); };
+        });
+
+        const addBtn = document.getElementById("add-to-queue-btn");
+        if (addBtn) {
+          addBtn.onclick = () => {
+            const s = CATALOG.find((x) => x.id === state.activeSeriesId) || CATALOG[0];
+            const eps = [...state.selectedSet]
+              .filter((ep) => !(state.skipSaved && s.savedEps.includes(ep)))
+              .sort((a, b) => a - b);
+            const slice = eps.slice(0, 8);
+            slice.forEach((ep) => {
+              state.queue.unshift({
+                id: "q-" + Math.random().toString(36).slice(2, 8),
+                title: s.title,
+                ep,
+                quality: state.quality,
+                audio: state.audio,
+                status: "queued",
+                stage: 0,
+                detail: "Waiting in queue",
+              });
+            });
+            renderQueueSidebar();
+            showToast(`Queued ${eps.length} episode${eps.length === 1 ? "" : "s"} → ${s.title}\\`);
+          };
+        }
+
+        const prefInput = document.getElementById("pref-folder-input");
+        if (prefInput) {
+          prefInput.oninput = (e) => {
+            state.folder = e.target.value;
+          };
+        }
+      }
+
+      // Queue sidebar delegation
+      document.getElementById("q-list").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-q-op]");
+        if (!btn) return;
+        const { qOp, qId } = btn.dataset;
+        const idx = state.queue.findIndex((x) => x.id === qId);
+        if (idx < 0) return;
+        const prev = state.queue.map((x) => ({ ...x }));
+
+        if (qOp === "cancel") {
+          state.queue[idx].status = "cancelled";
+          showToast(`Cancelled E${state.queue[idx].ep}. You can retry or remove it cleanly.`);
+        } else if (qOp === "retry") {
+          state.queue[idx].status = "queued";
+          showToast(`Re-queued E${state.queue[idx].ep}.`);
+        } else if (qOp === "remove") {
+          const removed = state.queue.splice(idx, 1)[0];
+          showToast(`Removed E${removed.ep} from queue.`, () => {
+            state.queue = prev;
+            renderQueueSidebar();
+          });
+        }
+        renderQueueSidebar();
+      });
+
+      document.getElementById("sweep-finished-btn").onclick = () => {
+        const prev = state.queue.map((x) => ({ ...x }));
+        const before = state.queue.length;
+        state.queue = state.queue.filter((x) => x.status !== "saved" && x.status !== "cancelled");
+        const diff = before - state.queue.length;
+        renderQueueSidebar();
+        showToast(
+          diff ? `Cleared ${diff} done/cancelled item${diff === 1 ? "" : "s"} from queue.` : "No done or cancelled items to sweep.",
+          diff ? () => { state.queue = prev; renderQueueSidebar(); } : null
+        );
+      };
+
+      document.getElementById("q-pause-btn").onclick = () => {
+        state.paused = !state.paused;
+        renderQueueSidebar();
+      };
+
+      // Top bar navigation & search
+      document.querySelectorAll("[data-view-btn]").forEach((btn) => {
+        btn.onclick = () => {
+          state.view = btn.dataset.viewBtn;
+          renderAll();
+        };
+      });
+      document.getElementById("proto-home-brand").onclick = () => {
+        state.view = "browse";
+        state.search = "";
+        document.getElementById("proto-search-input").value = "";
+        renderAll();
+      };
+      const searchInput = document.getElementById("proto-search-input");
+      searchInput.oninput = (e) => {
+        state.search = e.target.value;
+        state.view = "browse";
+        renderNavState();
+        renderStageOnly();
+      };
+      document.getElementById("clear-search-btn").onclick = () => {
+        state.search = "";
+        searchInput.value = "";
+        renderNavState();
+        renderStageOnly();
+      };
+
+      // Global shortcuts: '/' focuses search, '1'/'2'/'3' switch design systems when not typing
+      window.addEventListener("keydown", (e) => {
+        const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+        if (e.key === "/" && !typing) {
+          e.preventDefault();
+          searchInput.focus();
+        } else if (!typing && ["1", "2", "3"].includes(e.key)) {
+          applyTheme(["sastrugi", "kona", "firn"][Number(e.key) - 1]);
+        } else if (e.key === "Escape") {
+          document.getElementById("select-modal").classList.remove("open");
+        }
+      });
+
+      // Theme switching controls
+      document.querySelectorAll("[data-pick-theme]").forEach((btn) => {
+        btn.onclick = () => applyTheme(btn.dataset.pickTheme);
+      });
+      document.querySelectorAll("[data-card-theme]").forEach((card) => {
+        card.onclick = () => applyTheme(card.dataset.cardTheme);
+        card.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); applyTheme(card.dataset.cardTheme); } };
+      });
+      document.querySelectorAll(".brand-logo-slot").forEach((slot) => {
+        slot.innerHTML = renderLogoSVG(slot.dataset.logo, Number(slot.dataset.size || 40), false);
+      });
+
+      // DNA Panel & Grid toggles
+      document.getElementById("toggle-dna-btn").onclick = (e) => {
+        const panel = document.getElementById("dna-panel");
+        const hidden = panel.style.display === "none";
+        panel.style.display = hidden ? "block" : "none";
+        e.currentTarget.classList.toggle("active-toggle", hidden);
+      };
+      document.getElementById("toggle-logo-grid").onclick = () => {
+        document.getElementById("logo-stage").classList.toggle("show-grid");
+      };
+
+      // Selection Modal
+      document.getElementById("open-select-modal").onclick = () => {
+        document.getElementById("select-modal").classList.add("open");
+      };
+      document.getElementById("close-modal-btn").onclick = () => {
+        document.getElementById("select-modal").classList.remove("open");
+      };
+      document.getElementById("copy-phrase-btn").onclick = async () => {
+        const text = document.getElementById("selection-phrase").textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast("Copied your Design System choice to clipboard!");
+        } catch {
+          showToast("Selected: " + text);
+        }
+        document.getElementById("select-modal").classList.remove("open");
+      };
+
+      // =======================================================================
+      // 9. WIND-DRIVEN DRY SANDY-SNOW SALTATION PHYSICS (HORIZONTAL DRIFT, NO PETALS)
+      // =======================================================================
+      const canvas = document.getElementById("saltation-canvas");
+      const ctx = canvas.getContext("2d");
+      let driftActive = true;
+      let W = 0, H = 0;
+      const grains = Array.from({ length: 85 }, () => ({
+        x: Math.random() * 1600,
+        y: Math.random() * 1000,
+        vx: 1.2 + Math.random() * 2.6,
+        vy: -0.18 + Math.random() * 0.42,
+        r: 0.7 + Math.random() * 1.35,
+        a: 0.14 + Math.random() * 0.36,
+      }));
+
+      function resizeCanvas() {
+        W = canvas.width = window.innerWidth;
+        H = canvas.height = window.innerHeight;
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      function tickSaltation() {
+        if (driftActive) {
+          ctx.clearRect(0, 0, W, H);
+          const rgb = getComputedStyle(document.documentElement).getPropertyValue("--particle-rgb").trim() || "150,150,150";
+          for (const g of grains) {
+            g.x += g.vx;
+            g.y += g.vy + Math.sin(g.x * 0.012) * 0.18;
+            if (g.x > W + 12) { g.x = -12; g.y = Math.random() * H; }
+            if (g.y < -10) g.y = H + 10;
+            if (g.y > H + 10) g.y = -10;
+            ctx.fillStyle = `rgba(${rgb}, ${g.a})`;
+            // Slight horizontal wind-streak like blowing dry sand-snow!
+            ctx.beginPath();
+            ctx.ellipse(g.x, g.y, g.r * 1.9, g.r * 0.75, 0.04, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        requestAnimationFrame(tickSaltation);
+      }
+      requestAnimationFrame(tickSaltation);
+
+      document.getElementById("toggle-drift-btn").onclick = (e) => {
+        driftActive = !driftActive;
+        document.body.classList.toggle("drift-paused", !driftActive);
+        e.currentTarget.classList.toggle("active-toggle", driftActive);
+        e.currentTarget.textContent = driftActive ? "≈ Wind Saltation: ON" : "≈ Wind Saltation: OFF";
+      };
+
+      // Boot!
+      applyTheme("sastrugi");
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
