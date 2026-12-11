@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Check, FolderOpen, X } from "lucide-react";
 import type {
   AudioTrack,
-  BrowserMode,
   DeskPreferences,
   ErrorPolicy,
   VideoQuality,
@@ -11,6 +10,7 @@ import type {
 interface SettingsDrawerProps {
   open: boolean;
   preferences: DeskPreferences;
+  prefsLoaded: boolean;
   busy: boolean;
   onClose: () => void;
   onSave: (prefs: Partial<DeskPreferences>) => Promise<unknown>;
@@ -21,6 +21,7 @@ const QUALITIES: VideoQuality[] = [1080, 720, 480, 360];
 export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   open,
   preferences,
+  prefsLoaded,
   busy,
   onClose,
   onSave,
@@ -29,36 +30,89 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [quality, setQuality] = useState<VideoQuality>(preferences.quality);
   const [audio, setAudio] = useState<AudioTrack>(preferences.audio);
   const [fallback, setFallback] = useState<boolean>(preferences.fallback);
-  const [browserMode, setBrowserMode] = useState<BrowserMode>(preferences.browserMode);
   const [onError, setOnError] = useState<ErrorPolicy>(preferences.onError);
+  const [localError, setLocalError] = useState<string>("");
 
+  const wasOpenRef = useRef<boolean>(false);
+  const dirtyRef = useRef<boolean>(false);
+
+  // Sync draft ONLY when the drawer first opens (or if initial server state
+  // arrives before the user touches anything)—never clobbering edits on poll!
   useEffect(() => {
-    if (!open) return;
-    setFolder(preferences.folder);
-    setQuality(preferences.quality);
-    setAudio(preferences.audio);
-    setFallback(preferences.fallback);
-    setBrowserMode(preferences.browserMode);
-    setOnError(preferences.onError);
-  }, [open, preferences]);
+    if (open && !wasOpenRef.current) {
+      wasOpenRef.current = true;
+      dirtyRef.current = false;
+      setLocalError("");
+      setFolder(preferences.folder);
+      setQuality(preferences.quality);
+      setAudio(preferences.audio);
+      setFallback(preferences.fallback);
+      setOnError(preferences.onError);
+      return;
+    }
+
+    if (!open && wasOpenRef.current) {
+      wasOpenRef.current = false;
+      dirtyRef.current = false;
+      setLocalError("");
+      return;
+    }
+
+    if (open && prefsLoaded && !dirtyRef.current && !folder && preferences.folder) {
+      setFolder(preferences.folder);
+      setQuality(preferences.quality);
+      setAudio(preferences.audio);
+      setFallback(preferences.fallback);
+      setOnError(preferences.onError);
+    }
+  }, [
+    open,
+    prefsLoaded,
+    folder,
+    preferences.folder,
+    preferences.quality,
+    preferences.audio,
+    preferences.fallback,
+    preferences.onError,
+  ]);
 
   if (!open) return null;
 
+  const markDirty = () => {
+    dirtyRef.current = true;
+    setLocalError("");
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLocalError("");
+    const cleanedFolder = folder.trim().replace(/^["']+|["']+$/g, "").trim();
+    if (!cleanedFolder) {
+      setLocalError("Enter the full path to your Episode Desk folder.");
+      return;
+    }
+
     const res = await onSave({
-      folder,
+      folder: cleanedFolder,
       quality,
       audio,
       fallback,
-      browserMode,
+      browserMode: "automated",
       organize: true,
       onError,
     });
-    if (res) onClose();
+    if (res) {
+      dirtyRef.current = false;
+      onClose();
+    } else {
+      setLocalError("Enter a valid full folder path on this computer (e.g. C:\\Anime).");
+    }
   };
 
-  const normalizedPreview = folder.replace(/[\\/]+$/, "");
+  const normalizedPreview = folder
+    .trim()
+    .replace(/^["']+|["']+$/g, "")
+    .replace(/[\\/]+$/, "");
 
   return (
     <>
@@ -88,23 +142,43 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 type="text"
                 required
                 value={folder}
-                onChange={(e) => setFolder(e.target.value)}
+                placeholder="C:\Users\you\Downloads\Episode Desk"
+                onChange={(e) => {
+                  markDirty();
+                  setFolder(e.target.value);
+                }}
               />
             </div>
-            <span className="settings-hint" style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>
-              {normalizedPreview}\&lt;Anime Title&gt;\Episode.mp4
-            </span>
+            {normalizedPreview && (
+              <span
+                className="settings-hint"
+                style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}
+              >
+                {normalizedPreview}\&lt;Anime Title&gt;\Episode.mp4
+              </span>
+            )}
+            {localError && (
+              <small
+                role="alert"
+                style={{ fontSize: 11.5, color: "var(--error-ink)" }}
+              >
+                {localError}
+              </small>
+            )}
           </div>
 
           <div className="settings-field">
             <span className="settings-label">Default resolution</span>
-            <div className="seg-control">
+            <div className="seg-control" role="group" aria-label="Default resolution">
               {QUALITIES.map((q) => (
                 <button
                   key={q}
                   type="button"
                   className={quality === q ? "active" : ""}
-                  onClick={() => setQuality(q)}
+                  onClick={() => {
+                    markDirty();
+                    setQuality(q);
+                  }}
                   style={{ flex: 1 }}
                 >
                   {q}p
@@ -115,11 +189,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
           <div className="settings-field">
             <span className="settings-label">Default audio</span>
-            <div className="seg-control">
+            <div className="seg-control" role="group" aria-label="Default audio">
               <button
                 type="button"
                 className={audio === "sub" ? "active" : ""}
-                onClick={() => setAudio("sub")}
+                onClick={() => {
+                  markDirty();
+                  setAudio("sub");
+                }}
                 style={{ flex: 1 }}
               >
                 Subtitled
@@ -127,7 +204,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <button
                 type="button"
                 className={audio === "dub" ? "active" : ""}
-                onClick={() => setAudio("dub")}
+                onClick={() => {
+                  markDirty();
+                  setAudio("dub");
+                }}
                 style={{ flex: 1 }}
               >
                 English dub
@@ -137,11 +217,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
           <div className="settings-field">
             <span className="settings-label">Lower-quality fallback</span>
-            <div className="seg-control">
+            <div className="seg-control" role="group" aria-label="Lower-quality fallback">
               <button
                 type="button"
                 className={fallback ? "active" : ""}
-                onClick={() => setFallback(true)}
+                onClick={() => {
+                  markDirty();
+                  setFallback(true);
+                }}
                 style={{ flex: 1 }}
               >
                 Allow lower
@@ -149,7 +232,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <button
                 type="button"
                 className={!fallback ? "active" : ""}
-                onClick={() => setFallback(false)}
+                onClick={() => {
+                  markDirty();
+                  setFallback(false);
+                }}
                 style={{ flex: 1 }}
               >
                 Exact only
@@ -158,33 +244,31 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </div>
 
           <div className="settings-field">
-            <label className="settings-label" htmlFor="firn-mode-select">
-              Download mode
-            </label>
-            <select
-              id="firn-mode-select"
-              className="firn-select"
-              value={browserMode}
-              onChange={(e) => setBrowserMode(e.target.value as BrowserMode)}
-            >
-              <option value="automated">Automated · Current Brave session</option>
-              <option value="regular">Manual · Open Brave window</option>
-            </select>
-          </div>
-
-          <div className="settings-field">
-            <label className="settings-label" htmlFor="firn-err-select">
-              On episode error
-            </label>
-            <select
-              id="firn-err-select"
-              className="firn-select"
-              value={onError}
-              onChange={(e) => setOnError(e.target.value as ErrorPolicy)}
-            >
-              <option value="pause">Pause remaining queue</option>
-              <option value="continue">Continue to next episode</option>
-            </select>
+            <span className="settings-label">On episode error</span>
+            <div className="seg-control" role="group" aria-label="On episode error">
+              <button
+                type="button"
+                className={onError === "pause" ? "active" : ""}
+                onClick={() => {
+                  markDirty();
+                  setOnError("pause");
+                }}
+                style={{ flex: 1 }}
+              >
+                Pause queue
+              </button>
+              <button
+                type="button"
+                className={onError === "continue" ? "active" : ""}
+                onClick={() => {
+                  markDirty();
+                  setOnError("continue");
+                }}
+                style={{ flex: 1 }}
+              >
+                Continue
+              </button>
+            </div>
           </div>
 
           <div style={{ marginTop: "auto", paddingTop: 12 }}>
@@ -195,7 +279,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               style={{ width: "100%", justifyContent: "center" }}
             >
               <Check size={15} />
-              Save settings
+              {busy ? "Saving…" : "Save settings"}
             </button>
           </div>
         </form>

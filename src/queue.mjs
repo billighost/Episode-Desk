@@ -25,25 +25,26 @@ export const defaultPrefs = {
 };
 
 function getPrefs(values) {
-  const p = { ...defaultPrefs, ...values, organize: true };
+  const p = { ...defaultPrefs, ...values, browserMode: "automated", organize: true };
   const { quality, audio, fallback } = validate({ ...defaults, ...p });
+  const cleanedFolder =
+    typeof p.folder === "string"
+      ? p.folder.trim().replace(/^["']+|["']+$/g, "").trim()
+      : "";
   if (
-    typeof p.folder !== "string" ||
-    !path.isAbsolute(p.folder) ||
-    p.folder.includes("\0")
+    !cleanedFolder ||
+    !path.isAbsolute(cleanedFolder) ||
+    cleanedFolder.includes("\0")
   )
-    throw Error("Enter the full path to a download folder on this computer.");
-  if (
-    !["regular", "automated"].includes(p.browserMode) ||
-    !["pause", "continue"].includes(p.onError)
-  )
+    throw Error("Enter a full folder path on this computer (for example C:\\Users\\you\\Downloads\\Episode Desk).");
+  if (!["pause", "continue"].includes(p.onError))
     throw Error("Choose valid queue settings.");
   return {
     quality,
     audio,
     fallback,
-    browserMode: p.browserMode,
-    folder: path.normalize(p.folder),
+    browserMode: "automated",
+    folder: path.normalize(cleanedFolder),
     organize: true,
     onError: p.onError,
   };
@@ -143,6 +144,7 @@ export function createQueue({ run, stateFile, folder = downloadDir }) {
     const libIds = new Set(state.library.map((entry) => entry.id));
     for (const j of state.items) {
       j.organize = true;
+      j.browserMode = "automated";
       if (j.status === "saved" && j.file && !libIds.has(j.id)) {
         state.library.push({ ...j });
         libIds.add(j.id);
@@ -281,7 +283,7 @@ export function createQueue({ run, stateFile, folder = downloadDir }) {
     const dest = path.join(item.folder, seriesFolder(item.title));
     activeTask = Promise.resolve()
       .then(() =>
-        (item.browserMode === "automated" ? run : waitForLocalFile)(item, {
+        run(item, {
           signal: aborter.signal,
           destination: dest,
           onStep: (stage, detail, challenge) => {

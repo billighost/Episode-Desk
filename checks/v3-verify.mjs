@@ -297,6 +297,42 @@ try {
   assert.equal(await page.getByRole("button", { name: /Anime Page/i }).count(), 0, "No Anime Page button in navbar");
   assert.equal(await page.getByRole("button", { name: "Settings" }).count(), 1, "Minimal Settings icon button present");
 
+  // 1b. Verify Settings has NO Manual option, never resets during 750ms polling, and saves cleanly!
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settingsAside = page.getByRole("complementary", { name: "Settings" });
+  await settingsAside.waitFor({ timeout: 5000 });
+  assert.ok(!/Manual|Download mode/i.test(await settingsAside.innerText()), "Manual mode option completely removed from Settings");
+
+  await settingsAside.getByRole("button", { name: "720p" }).click();
+  await settingsAside.getByRole("button", { name: "English dub" }).click();
+  await settingsAside.getByRole("button", { name: "Exact only" }).click();
+  await settingsAside.getByRole("button", { name: "Continue" }).click();
+  await settingsAside.getByLabel("Episode Desk folder").fill(`"${deskFolder}"`);
+
+  // Wait across multiple 750ms /api/state polls to prove draft choices NEVER snap back!
+  await delay(1750);
+  assert.match((await settingsAside.getByRole("button", { name: "720p" }).getAttribute("class")) || "", /\bactive\b/, "720p choice survived polling");
+  assert.match((await settingsAside.getByRole("button", { name: "English dub" }).getAttribute("class")) || "", /\bactive\b/, "Dub choice survived polling");
+  assert.match((await settingsAside.getByRole("button", { name: "Exact only" }).getAttribute("class")) || "", /\bactive\b/, "Exact only survived polling");
+  assert.match((await settingsAside.getByRole("button", { name: "Continue" }).getAttribute("class")) || "", /\bactive\b/, "Continue survived polling");
+
+  await settingsAside.getByRole("button", { name: "Save settings" }).click();
+  await delay(200);
+  const savedPrefs = (await (await page.request.get(`${appOrigin}/api/state`)).json()).preferences;
+  assert.equal(savedPrefs.quality, 720);
+  assert.equal(savedPrefs.audio, "dub");
+  assert.equal(savedPrefs.fallback, false);
+  assert.equal(savedPrefs.onError, "continue");
+  assert.equal(savedPrefs.browserMode, "automated");
+  assert.equal(savedPrefs.folder, path.normalize(deskFolder));
+
+  // Restore 1080p Subtitled for the download test below
+  await page.getByRole("button", { name: "Settings" }).click();
+  await settingsAside.getByRole("button", { name: "1080p" }).click();
+  await settingsAside.getByRole("button", { name: "Subtitled" }).click();
+  await settingsAside.getByRole("button", { name: "Allow lower" }).click();
+  await settingsAside.getByRole("button", { name: "Save settings" }).click();
+
   // 2. Verify Hero Search -> Sticky Navbar Search scroll morph
   await page.evaluate(() => {
     document.body.style.minHeight = "2400px";

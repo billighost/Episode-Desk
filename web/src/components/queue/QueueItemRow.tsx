@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import {
   ArrowDown,
   ArrowDownToLine,
@@ -28,7 +28,6 @@ interface QueueItemRowProps {
   pendingTotal: number;
   busy: boolean;
   onAction: (op: QueueActionOp, id: string) => void;
-  onManualImport: (id: string, file: File) => Promise<boolean>;
 }
 
 export const QueueItemRow: React.FC<QueueItemRowProps> = ({
@@ -37,26 +36,10 @@ export const QueueItemRow: React.FC<QueueItemRowProps> = ({
   pendingTotal,
   busy,
   onAction,
-  onManualImport,
 }) => {
-  const [uploading, setUploading] = useState(false);
   const active = isActiveJob(item.status);
   const canRemove = !active;
   const canRetry = item.status === "cancelled" || item.status === "error";
-
-  const openManualWindow = () => {
-    const width = Math.min(1180, window.screen.availWidth);
-    const height = Math.min(850, window.screen.availHeight);
-    const win = window.open(
-      "about:blank",
-      "_blank",
-      `popup=yes,width=${width},height=${height},resizable=yes,scrollbars=yes`,
-    );
-    if (win) {
-      win.opener = null;
-      win.location.replace(item.catalogueUrl || "https://animepahe.pw/");
-    }
-  };
 
   return (
     <li className={`q-row status-${item.status}`}>
@@ -171,31 +154,6 @@ export const QueueItemRow: React.FC<QueueItemRowProps> = ({
                   : "";
             return <span key={stepNum} className={`q-step-bar ${cls}`} />;
           })}
-        </div>
-      )}
-
-      {item.status === "manual" && (
-        <div style={{ marginTop: 10, display: "flex", flexWrap: "wrap", gap: 8 }}>
-          <button type="button" className="firn-btn-ghost" onClick={openManualWindow}>
-            Open window
-          </button>
-          <label className="firn-btn-ghost" style={{ cursor: "pointer" }}>
-            {uploading ? "Saving…" : "Choose video"}
-            <input
-              type="file"
-              accept=".mp4,.mkv,.webm,.m4v"
-              disabled={uploading}
-              style={{ display: "none" }}
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                setUploading(true);
-                await onManualImport(item.id, file);
-                setUploading(false);
-              }}
-            />
-          </label>
         </div>
       )}
     </li>

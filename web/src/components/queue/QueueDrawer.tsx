@@ -13,7 +13,6 @@ interface QueueDrawerProps {
   busy: boolean;
   onClose: () => void;
   onAction: (op: QueueActionOp, id?: string) => void;
-  onManualImport: (id: string, file: File) => Promise<boolean>;
 }
 
 export const QueueDrawer: React.FC<QueueDrawerProps> = ({
@@ -22,7 +21,6 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
   busy,
   onClose,
   onAction,
-  onManualImport,
 }) => {
   const [tab, setTab] = useState<"queue" | "library">("queue");
   const [libFilter, setLibFilter] = useState<string>("");
@@ -166,7 +164,6 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                       pendingTotal={pending.length}
                       busy={busy}
                       onAction={(op, id) => onAction(op, id)}
-                      onManualImport={onManualImport}
                     />
                   ))}
                 </ul>

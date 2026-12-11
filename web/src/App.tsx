@@ -30,7 +30,6 @@ export const App: React.FC = () => {
     addEpisodes,
     queueAction,
     savePreferences,
-    importManualVideo,
   } = useDeskState();
 
   const {
@@ -191,12 +190,12 @@ export const App: React.FC = () => {
         onAction={(op, id) => {
           void queueAction(op, id);
         }}
-        onManualImport={importManualVideo}
       />
 
       <SettingsDrawer
         open={settingsOpen}
         preferences={preferences}
+        prefsLoaded={Boolean(snapshot)}
         busy={busy}
         onClose={() => setSettingsOpen(false)}
         onSave={savePreferences}
