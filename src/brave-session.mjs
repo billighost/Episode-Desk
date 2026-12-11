@@ -24,38 +24,65 @@ function userDataDir() {
 
 export function createBraveSession(dataDir = userDataDir()) {
   let browser;
+  let connecting = null;
+
+  async function establishConnection() {
+    // Brave writes this endpoint when its user enables remote debugging.
+    const marker = await readFile(path.join(dataDir, "DevToolsActivePort"), "utf8")
+      .catch(() => "");
+    const [port, wsPath = "/devtools/browser"] = marker.trim().split(/\r?\n/);
+    if (
+      !/^\d+$/.test(port) ||
+      Number(port) < 1 ||
+      Number(port) > 65535 ||
+      !/^\/devtools\/browser(?:\/[a-zA-Z0-9-]+)?$/.test(wsPath)
+    ) {
+      throw setupError(connectHelp);
+    }
+    try {
+      const attached = await chromium.connectOverCDP(
+        "ws://127.0.0.1:" + port + wsPath,
+        {
+          noDefaults: true,
+          // Wait up to 5 minutes so the user only ever needs to click Allow once.
+          timeout: 5 * 60_000,
+        },
+      );
+      attached.on("disconnected", () => {
+        if (browser === attached) browser = undefined;
+      });
+      browser = attached;
+      return attached;
+    } catch (err) {
+      const message = /ECONNREFUSED/i.test(err.message)
+        ? "Brave's debugging listener closed. Open your usual Brave window and retry."
+        : /403|denied|forbidden/i.test(err.message)
+          ? "Brave declined the connection. Retry and choose Allow in Brave."
+          : "Brave's debugging setting was found, but the connection did not complete. Retry and choose Allow if Brave asks.";
+      throw setupError(message);
+    }
+  }
+
   return {
     async connect(signal) {
-      signal.throwIfAborted();
+      signal?.throwIfAborted();
       if (browser?.isConnected()) return browser;
-      // Brave writes this endpoint when its user enables remote debugging.
-      const marker = await readFile(path.join(dataDir, "DevToolsActivePort"), "utf8")
-        .catch(() => "");
-      const [port, wsPath = "/devtools/browser"] = marker.trim().split(/\r?\n/);
-      if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535 ||
-          !/^\/devtools\/browser(?:\/[a-zA-Z0-9-]+)?$/.test(wsPath))
-        throw setupError(connectHelp);
-      signal.throwIfAborted();
+
+      // Share a single in-flight CDP connection across all concurrent requests
+      // so Brave never shows duplicate Allow prompts or drops a pending approval.
+      if (!connecting) {
+        connecting = establishConnection().finally(() => {
+          connecting = null;
+        });
+      }
+
+      if (!signal) return connecting;
       return new Promise((resolve, reject) => {
-        const abort = () => reject(signal.reason);
-        signal.addEventListener("abort", abort, { once: true });
-        chromium.connectOverCDP("ws://127.0.0.1:" + port + wsPath, {
-          noDefaults: true,
-          // This connection can wait for a person to accept Brave's prompt.
-          timeout: 5 * 60_000,
-        }).then((attached) => {
-          if (signal.aborted) return attached.close().catch(() => {});
-          browser = attached;
-          resolve(attached);
-        }, (err) => {
-          const message = /ECONNREFUSED/i.test(err.message)
-            ? "Brave's debugging listener closed. Open your usual Brave window and retry the episode."
-            : /403|denied|forbidden/i.test(err.message)
-              ? "Brave declined the connection. Retry the episode and choose Allow in Brave."
-              : "Brave's debugging setting was found, but the connection did not complete. Retry the episode and choose Allow if Brave asks.";
-          reject(setupError(message));
-        })
-          .finally(() => signal.removeEventListener("abort", abort));
+        const onAbort = () => reject(signal.reason);
+        signal.addEventListener("abort", onAbort, { once: true });
+        connecting
+          .then(resolve, reject)
+          .finally(() => signal.removeEventListener("abort", onAbort));
       });
     },
     async disconnect() {
