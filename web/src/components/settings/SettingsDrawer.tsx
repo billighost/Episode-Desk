@@ -1,136 +1,362 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Check, FolderOpen, X } from "lucide-react";
+import {
+  Captions,
+  Check,
+  Copy,
+  FolderOpen,
+  FolderPlus,
+  HardDrive,
+  Loader2,
+  Monitor,
+  Moon,
+  QrCode,
+  RefreshCw,
+  Smartphone,
+  Sun,
+  X,
+} from "lucide-react";
 import type {
+  AnimeVideoQuality,
   AudioTrack,
   DeskPreferences,
   ErrorPolicy,
-  VideoQuality,
+  TheaterInfo,
 } from "../../types/queue";
+import { formatBytes } from "../../utils/episodes";
+import { FirnSelect, type FirnOption } from "../ui/FirnDropdown";
+import { useModalDrawer, useTablistKeys } from "../../hooks/useModalDrawer";
 
 interface SettingsDrawerProps {
   open: boolean;
   preferences: DeskPreferences;
   prefsLoaded: boolean;
+  freeDiskBytes?: number | null;
+  ffmpegAvailable?: boolean;
   busy: boolean;
+  theater?: TheaterInfo | null;
+  onToggleTheater?: (enable: boolean) => Promise<TheaterInfo | null>;
+  onRotatePin?: () => Promise<TheaterInfo | null>;
+  onRevokeTheaterSession?: (id: string) => Promise<TheaterInfo | null>;
+  onPickFolder?: () => Promise<string | null>;
   onClose: () => void;
   onSave: (prefs: Partial<DeskPreferences>) => Promise<unknown>;
 }
 
-const QUALITIES: VideoQuality[] = [1080, 720, 480, 360];
+const QUALITIES: AnimeVideoQuality[] = [1080, 720, 480, 360];
+
+const IDLE_LOCK_OPTIONS = [0, 15, 30, 60] as const;
+
+const THEATER_IDLE_OPTIONS: FirnOption[] = [
+  { value: "0", label: "Off" },
+  { value: "15", label: "15 min" },
+  { value: "30", label: "30 min" },
+  { value: "60", label: "60 min" },
+];
+
+function normalizeIdleLock(value: number | undefined): number {
+  const n = value ?? 30;
+  return (IDLE_LOCK_OPTIONS as readonly number[]).includes(n) ? n : 30;
+}
+
+function formatLastSeen(ts: number | undefined): string {
+  if (!ts || !Number.isFinite(ts)) return "—";
+  const diffMs = Math.max(0, Date.now() - ts);
+  const minutes = Math.floor(diffMs / 60000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  try {
+    return new Date(ts).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return new Date(ts).toLocaleTimeString();
+  }
+}
+
+const DEFAULT_SUBTITLE_OPTIONS: FirnOption<string>[] = [
+  { value: "en", label: "English", meta: "en" },
+  { value: "es", label: "Español", meta: "es" },
+  { value: "fr", label: "Français", meta: "fr" },
+  { value: "pt", label: "Português", meta: "pt" },
+  { value: "de", label: "Deutsch", meta: "de" },
+  { value: "it", label: "Italiano", meta: "it" },
+  { value: "ar", label: "Arabic", meta: "ar" },
+  { value: "hi", label: "हिन्दी", meta: "hi" },
+  { value: "id", label: "Indonesian", meta: "id" },
+  { value: "ja", label: "日本語", meta: "ja" },
+  { value: "zh", label: "中文", meta: "zh" },
+  { value: "none", label: "No subtitle", meta: "off" },
+];
+
+/** A tiny labelled segmented control so every settings row reads the same. */
+const SegRow: React.FC<{
+  label: string;
+  options: Array<{ value: string; label: string }>;
+  current: string;
+  onChange: (next: string) => void;
+}> = ({ label, options, current, onChange }) => {
+  const keys = useTablistKeys(
+    options.map((o) => o.value),
+    current,
+    onChange,
+  );
+  return (
+    <div className="settings-field">
+      <span className="settings-label" id={`seg-${label.replace(/\s+/g, "-")}`}>
+        {label}
+      </span>
+      <div
+        className="seg-control"
+        role="group"
+        aria-labelledby={`seg-${label.replace(/\s+/g, "-")}`}
+        onKeyDown={keys.onKeyDown}
+      >
+        {options.map((option) => {
+          const active = option.value === current;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              data-tab-value={option.value}
+              aria-pressed={active}
+              tabIndex={active ? 0 : -1}
+              className={active ? "active" : ""}
+              onClick={() => onChange(option.value)}
+              style={{ flex: 1 }}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   open,
   preferences,
   prefsLoaded,
+  freeDiskBytes = null,
+  ffmpegAvailable = false,
   busy,
+  theater = null,
+  onToggleTheater,
+  onRotatePin,
+  onRevokeTheaterSession,
+  onPickFolder,
   onClose,
   onSave,
 }) => {
   const [folder, setFolder] = useState<string>(preferences.folder);
-  const [quality, setQuality] = useState<VideoQuality>(preferences.quality);
+  const [quality, setQuality] = useState<AnimeVideoQuality>(preferences.quality);
   const [audio, setAudio] = useState<AudioTrack>(preferences.audio);
+  const [subtitleLang, setSubtitleLang] = useState<string>(
+    preferences.subtitleLang || "en",
+  );
+  const [muxSubtitles, setMuxSubtitles] = useState<boolean>(
+    Boolean(preferences.muxSubtitles),
+  );
   const [fallback, setFallback] = useState<boolean>(preferences.fallback);
   const [onError, setOnError] = useState<ErrorPolicy>(preferences.onError);
+  const [speedLimit, setSpeedLimit] = useState<number>(
+    preferences.speedLimit ?? 0,
+  );
+  const [acceleration, setAcceleration] = useState<"off" | "balanced" | "turbo">(
+    preferences.acceleration ?? "balanced",
+  );
+  const [afterQueue, setAfterQueue] = useState<"none" | "notify" | "sleep">(
+    preferences.afterQueue ?? "none",
+  );
+  const [desktopNotifications, setDesktopNotifications] = useState<boolean>(
+    Boolean(preferences.desktopNotifications),
+  );
   const [localError, setLocalError] = useState<string>("");
+  const [theaterAll, setTheaterAll] = useState<boolean>(
+    Boolean(preferences.theaterAll),
+  );
+  const [theaterFolders, setTheaterFolders] = useState<string[]>(
+    Array.isArray(preferences.theaterFolders) ? preferences.theaterFolders : [],
+  );
+  const [copiedTheater, setCopiedTheater] = useState<boolean>(false);
+  const [rotatingPin, setRotatingPin] = useState<boolean>(false);
+  const [revokingSessionId, setRevokingSessionId] = useState<string | null>(
+    null,
+  );
+  const [theaterIdleLockMin, setTheaterIdleLockMin] = useState<number>(() =>
+    normalizeIdleLock(preferences.theaterIdleLockMin),
+  );
+  const [pickingFolder, setPickingFolder] = useState<boolean>(false);
+  const [theaterBusy, setTheaterBusy] = useState<"on" | "off" | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">(
+    "idle",
+  );
 
-  const wasOpenRef = useRef<boolean>(false);
-  const dirtyRef = useRef<boolean>(false);
-
-  // Sync draft ONLY when the drawer first opens (or if initial server state
-  // arrives before the user touches anything)—never clobbering edits on poll!
+  const panelRef = useModalDrawer(open, onClose);
+  // Opening Settings is a strong hint that "Add folder" is next; top up the
+  // persistent native picker helper so the dialog appears instantly.
   useEffect(() => {
-    if (open && !wasOpenRef.current) {
-      wasOpenRef.current = true;
-      dirtyRef.current = false;
-      setLocalError("");
-      setFolder(preferences.folder);
-      setQuality(preferences.quality);
-      setAudio(preferences.audio);
-      setFallback(preferences.fallback);
-      setOnError(preferences.onError);
+    if (!open) return;
+    void fetch("/api/system/picker/warm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    }).catch(() => {});
+  }, [open]);
+  const [theme, setTheme] = useState<"firn" | "nocturne">(currentTheme);
+  const chooseTheme = (next: "firn" | "nocturne") => {
+    applyTheme(next);
+    setTheme(next);
+  };
+  const themeKeys = useTablistKeys(["firn", "nocturne"], theme, (next) =>
+    chooseTheme(next as "firn" | "nocturne"),
+  );
+
+  // Upgrade #37: settings auto-save. The first render after opening only syncs
+  // the local draft, so opening the panel never writes to disk on its own.
+  const hydratedRef = useRef<boolean>(false);
+  const saveTimerRef = useRef<number | undefined>(undefined);
+  // Patches merge instead of replacing, so a fast sequence of edits saves
+  // everything that changed rather than only the last control touched.
+  const pendingPatchRef = useRef<Partial<DeskPreferences>>({});
+  // Latest save callback, so a debounce flushed during close/unmount still
+  // reaches the current prop rather than a stale closure.
+  const onSaveRef = useRef(onSave);
+  useEffect(() => {
+    onSaveRef.current = onSave;
+  }, [onSave]);
+
+  const flushPendingSave = () => {
+    window.clearTimeout(saveTimerRef.current);
+    const pending = pendingPatchRef.current;
+    pendingPatchRef.current = {};
+    if (!Object.keys(pending).length) return;
+    setSaveState("saving");
+    void onSaveRef.current(pending).then((res) => {
+      setSaveState(res ? "saved" : "error");
+    });
+  };
+
+  useEffect(() => {
+    if (!open) {
+      // Closing the drawer within the 420 ms debounce must not drop the edit.
+      if (hydratedRef.current) flushPendingSave();
+      hydratedRef.current = false;
+      setSaveState("idle");
       return;
     }
+    if (!prefsLoaded || hydratedRef.current) return;
+    hydratedRef.current = true;
+    setFolder(preferences.folder);
+    setQuality(preferences.quality);
+    setAudio(preferences.audio);
+    setSubtitleLang(preferences.subtitleLang || "en");
+    setMuxSubtitles(Boolean(preferences.muxSubtitles));
+    setFallback(preferences.fallback);
+    setOnError(preferences.onError);
+    setSpeedLimit(preferences.speedLimit ?? 0);
+    setAcceleration(preferences.acceleration ?? "balanced");
+    setAfterQueue(preferences.afterQueue ?? "none");
+    setDesktopNotifications(Boolean(preferences.desktopNotifications));
+    setTheaterAll(Boolean(preferences.theaterAll));
+    setTheaterFolders(
+      Array.isArray(preferences.theaterFolders) ? preferences.theaterFolders : [],
+    );
+    setTheaterIdleLockMin(
+      normalizeIdleLock(preferences.theaterIdleLockMin ?? theater?.idleLockMin),
+    );
+  }, [open, prefsLoaded, preferences]);
 
-    if (!open && wasOpenRef.current) {
-      wasOpenRef.current = false;
-      dirtyRef.current = false;
-      setLocalError("");
-      return;
-    }
+  const scheduleSave = (patch: Partial<DeskPreferences>) => {
+    if (!hydratedRef.current) return;
+    pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
+    window.clearTimeout(saveTimerRef.current);
+    setSaveState("saving");
+    saveTimerRef.current = window.setTimeout(async () => {
+      const merged = pendingPatchRef.current;
+      pendingPatchRef.current = {};
+      const res = await onSave(merged);
+      setSaveState(res ? "saved" : "error");
+    }, 420);
+  };
 
-    if (open && prefsLoaded && !dirtyRef.current && !folder && preferences.folder) {
-      setFolder(preferences.folder);
-      setQuality(preferences.quality);
-      setAudio(preferences.audio);
-      setFallback(preferences.fallback);
-      setOnError(preferences.onError);
-    }
-  }, [
-    open,
-    prefsLoaded,
-    folder,
-    preferences.folder,
-    preferences.quality,
-    preferences.audio,
-    preferences.fallback,
-    preferences.onError,
-  ]);
+  useEffect(
+    () => () => {
+      window.clearTimeout(saveTimerRef.current);
+      const pending = pendingPatchRef.current;
+      pendingPatchRef.current = {};
+      if (Object.keys(pending).length) void onSaveRef.current(pending);
+    },
+    [],
+  );
 
   if (!open) return null;
-
-  const markDirty = () => {
-    dirtyRef.current = true;
-    setLocalError("");
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLocalError("");
-    const cleanedFolder = folder.trim().replace(/^["']+|["']+$/g, "").trim();
-    if (!cleanedFolder) {
-      setLocalError("Enter the full path to your Episode Desk folder.");
-      return;
-    }
-
-    const res = await onSave({
-      folder: cleanedFolder,
-      quality,
-      audio,
-      fallback,
-      browserMode: "automated",
-      organize: true,
-      onError,
-    });
-    if (res) {
-      dirtyRef.current = false;
-      onClose();
-    } else {
-      setLocalError("Enter a valid full folder path on this computer (e.g. C:\\Anime).");
-    }
-  };
 
   const normalizedPreview = folder
     .trim()
     .replace(/^["']+|["']+$/g, "")
     .replace(/[\\/]+$/, "");
 
+  const toggleTheaterFromSettings = async () => {
+    if (!onToggleTheater || theaterBusy) return;
+    const enable = !theater?.active;
+    setTheaterBusy(enable ? "on" : "off");
+    try {
+      await onToggleTheater(enable);
+    } finally {
+      setTheaterBusy(null);
+    }
+  };
+
+  const commitFolder = () => {
+    const cleaned = folder.trim().replace(/^["']+|["']+$/g, "").trim();
+    if (!cleaned) {
+      setLocalError("Enter the full path to your Episode Desk folder.");
+      return;
+    }
+    setLocalError("");
+    scheduleSave({ folder: cleaned });
+  };
+
   return (
     <>
       <div className="drawer-backdrop" onClick={onClose} aria-hidden="true" />
-      <aside className="side-drawer" aria-label="Settings">
+      <aside
+        className="side-drawer"
+        aria-label="Settings"
+        role="dialog"
+        aria-modal="true"
+        ref={panelRef as React.RefObject<HTMLElement | null>}
+      >
         <div className="drawer-head">
           <h2 className="drawer-title">Settings</h2>
-          <button
-            type="button"
-            className="icon-act-btn"
-            onClick={onClose}
-            aria-label="Close settings"
-          >
-            <X size={16} />
-          </button>
+          <div className="drawer-head-actions">
+            <span
+              className={`settings-save-state ${saveState}`}
+              role="status"
+              aria-live="polite"
+            >
+              {saveState === "saving"
+                ? "Saving…"
+                : saveState === "saved"
+                  ? "Saved"
+                  : saveState === "error"
+                    ? "Could not save"
+                    : ""}
+            </span>
+            <button
+              type="button"
+              className="icon-act-btn"
+              onClick={onClose}
+              aria-label="Close panel"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
-        <form className="drawer-body" onSubmit={handleSubmit}>
+        <div className="drawer-body">
           <div className="settings-field">
             <label className="settings-label" htmlFor="firn-folder-input">
               Episode Desk folder
@@ -140,25 +366,42 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <input
                 id="firn-folder-input"
                 type="text"
-                required
                 value={folder}
                 placeholder="C:\Users\you\Downloads\Episode Desk"
+                aria-invalid={localError ? true : undefined}
+                aria-describedby={localError ? "firn-folder-error" : undefined}
                 onChange={(e) => {
-                  markDirty();
+                  setLocalError("");
                   setFolder(e.target.value);
+                }}
+                onBlur={commitFolder}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitFolder();
+                  }
                 }}
               />
             </div>
-            {normalizedPreview && (
-              <span
-                className="settings-hint"
-                style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}
-              >
-                {normalizedPreview}\&lt;Anime Title&gt;\Episode.mp4
-              </span>
-            )}
+            <div className="settings-meta-row">
+              {normalizedPreview && (
+                <span
+                  className="settings-hint"
+                  style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}
+                >
+                  {normalizedPreview}\&lt;Title&gt;\Video.mp4
+                </span>
+              )}
+              {freeDiskBytes != null && freeDiskBytes > 0 && (
+                <span className="disk-free-pill">
+                  <HardDrive size={11} />
+                  {formatBytes(freeDiskBytes)} free
+                </span>
+              )}
+            </div>
             {localError && (
               <small
+                id="firn-folder-error"
                 role="alert"
                 style={{ fontSize: 11.5, color: "var(--error-ink)" }}
               >
@@ -167,123 +410,531 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             )}
           </div>
 
+          <SegRow
+            label="Default resolution"
+            current={String(quality)}
+            options={QUALITIES.map((q) => ({ value: String(q), label: `${q}p` }))}
+            onChange={(next) => {
+              const q = Number(next) as AnimeVideoQuality;
+              setQuality(q);
+              scheduleSave({ quality: q });
+            }}
+          />
+
+          {/* Upgrade #50: a dark side of the archive. */}
           <div className="settings-field">
-            <span className="settings-label">Default resolution</span>
-            <div className="seg-control" role="group" aria-label="Default resolution">
-              {QUALITIES.map((q) => (
+            <span className="settings-label" id="seg-theme-label">
+              Theme
+            </span>
+            <div
+              className="seg-control"
+              role="group"
+              aria-labelledby="seg-theme-label"
+              onKeyDown={themeKeys.onKeyDown}
+            >
+              <button
+                type="button"
+                data-tab-value="firn"
+                aria-pressed={theme === "firn"}
+                tabIndex={theme === "firn" ? 0 : -1}
+                className={theme === "firn" ? "active" : ""}
+                onClick={() => chooseTheme("firn")}
+                style={{ flex: 1 }}
+              >
+                <Sun size={12} /> Firn
+              </button>
+              <button
+                type="button"
+                data-tab-value="nocturne"
+                aria-pressed={theme === "nocturne"}
+                tabIndex={theme === "nocturne" ? 0 : -1}
+                className={theme === "nocturne" ? "active" : ""}
+                onClick={() => chooseTheme("nocturne")}
+                style={{ flex: 1 }}
+              >
+                <Moon size={12} /> Nocturne
+              </button>
+            </div>
+          </div>
+
+          <SegRow
+            label="Default anime audio"
+            current={audio}
+            options={[
+              { value: "sub", label: "Subtitled" },
+              { value: "dub", label: "English dub" },
+            ]}
+            onChange={(next) => {
+              setAudio(next as AudioTrack);
+              scheduleSave({ audio: next as AudioTrack });
+            }}
+          />
+
+          <div className="settings-field">
+            <span className="settings-label">
+              Default movies &amp; series subtitle
+            </span>
+            <FirnSelect
+              value={subtitleLang}
+              options={DEFAULT_SUBTITLE_OPTIONS}
+              onChange={(next) => {
+                setSubtitleLang(next);
+                scheduleSave({ subtitleLang: next });
+              }}
+              ariaLabel="Default subtitle language"
+              icon={<Captions size={14} />}
+              variant="hollow"
+              fullWidth
+            />
+          </div>
+
+          <div className="settings-field">
+            <span className="settings-label">Subtitle container</span>
+            <div className="seg-control" role="group" aria-label="Subtitle container">
+              <button
+                type="button"
+                className={!muxSubtitles ? "active" : ""}
+                onClick={() => {
+                  setMuxSubtitles(false);
+                  scheduleSave({ muxSubtitles: false });
+                }}
+                style={{ flex: 1 }}
+              >
+                Sidecar .srt
+              </button>
+              <button
+                type="button"
+                className={muxSubtitles ? "active" : ""}
+                onClick={() => {
+                  setMuxSubtitles(true);
+                  scheduleSave({ muxSubtitles: true });
+                }}
+                style={{ flex: 1 }}
+              >
+                Embed in .mkv
+              </button>
+            </div>
+            <span className="settings-hint">
+              {ffmpegAvailable
+                ? "Lossless ffmpeg -c copy ready for Smart TV & mobile soft-subs."
+                : "Sidecar .srt always saved; install ffmpeg in PATH to enable .mkv muxing."}
+            </span>
+          </div>
+
+          <SegRow
+            label="Lower-quality fallback"
+            current={fallback ? "allow" : "exact"}
+            options={[
+              { value: "allow", label: "Allow lower" },
+              { value: "exact", label: "Exact only" },
+            ]}
+            onChange={(next) => {
+              const allow = next === "allow";
+              setFallback(allow);
+              scheduleSave({ fallback: allow });
+            }}
+          />
+
+          <SegRow
+            label="On episode error"
+            current={onError}
+            options={[
+              { value: "pause", label: "Pause queue" },
+              { value: "continue", label: "Continue" },
+            ]}
+            onChange={(next) => {
+              setOnError(next as ErrorPolicy);
+              scheduleSave({ onError: next as ErrorPolicy });
+            }}
+          />
+
+          {/* Upgrade #63: optional desktop OS notifications for verification + batch end. */}
+          <SegRow
+            label="Desktop notifications"
+            current={desktopNotifications ? "on" : "off"}
+            options={[
+              { value: "off", label: "Off" },
+              { value: "on", label: "Notify me" },
+            ]}
+            onChange={(next) => {
+              const on = next === "on";
+              setDesktopNotifications(on);
+              scheduleSave({ desktopNotifications: on });
+              if (on && typeof Notification !== "undefined") {
+                void Notification.requestPermission().catch(() => {});
+              }
+            }}
+          />
+
+          {/* Upgrade #81: a bandwidth cap the server honours while streaming. */}
+          <SegRow
+            label="Bandwidth cap"
+            current={String(speedLimit)}
+            options={[
+              { value: "0", label: "Unlimited" },
+              { value: String(5 * 1024 * 1024), label: "5 MB/s" },
+              { value: String(2 * 1024 * 1024), label: "2 MB/s" },
+              { value: String(1024 * 1024), label: "1 MB/s" },
+            ]}
+            onChange={(next) => {
+              const n = Number(next);
+              setSpeedLimit(n);
+              scheduleSave({ speedLimit: n });
+            }}
+          />
+
+          {/* Download manager: parallel HTTP Range chunk streams. */}
+          <SegRow
+            label="Download acceleration"
+            current={acceleration}
+            options={[
+              { value: "off", label: "Off" },
+              { value: "balanced", label: "Balanced · 8" },
+              { value: "turbo", label: "Turbo · 16" },
+            ]}
+            onChange={(next) => {
+              const mode = next as "off" | "balanced" | "turbo";
+              setAcceleration(mode);
+              scheduleSave({ acceleration: mode });
+            }}
+          />
+
+          {/* Upgrade #82: one power action when the batch drains. */}
+          <SegRow
+            label="When the queue finishes"
+            current={afterQueue}
+            options={[
+              { value: "none", label: "Stay" },
+              { value: "notify", label: "Notify" },
+              { value: "sleep", label: "Sleep PC" },
+            ]}
+            onChange={(next) => {
+              const mode = next as "none" | "notify" | "sleep";
+              setAfterQueue(mode);
+              scheduleSave({ afterQueue: mode });
+            }}
+          />
+
+          {/* Theater access: one label, one choice — folders or the whole PC. */}
+          {onToggleTheater && (
+            <div className="settings-field theater-settings">
+              <div className="theater-head">
+                <span className="settings-label">Wi-Fi theater</span>
                 <button
-                  key={q}
                   type="button"
-                  className={quality === q ? "active" : ""}
+                  role="switch"
+                  aria-checked={Boolean(theater?.active)}
+                  aria-label="Wi-Fi theater"
+                  className={`theater-power ${theater?.active ? "is-on" : ""} ${
+                    theaterBusy ? "is-busy" : ""
+                  }`}
+                  disabled={Boolean(theaterBusy)}
+                  title={
+                    theater?.active
+                      ? "Turn off Wi-Fi theater"
+                      : "Turn on Wi-Fi theater"
+                  }
+                  onClick={() => void toggleTheaterFromSettings()}
+                >
+                  <span className="theater-power-label">
+                    {theaterBusy === "on"
+                      ? "Turning on…"
+                      : theaterBusy === "off"
+                        ? "Turning off…"
+                        : theater?.active
+                          ? "On"
+                          : "Turn on"}
+                  </span>
+                  <span className="theater-power-track" aria-hidden="true">
+                    <span className="theater-power-thumb">
+                      {theaterBusy && <Loader2 size={10} className="peak-spin" />}
+                    </span>
+                  </span>
+                </button>
+              </div>
+              <span className="settings-label" id="theater-access-label">
+                Allow access
+              </span>
+              <div
+                className="seg-control theater-access-seg"
+                role="group"
+                aria-labelledby="theater-access-label"
+              >
+                <button
+                  type="button"
+                  className={!theaterAll ? "active" : ""}
+                  aria-pressed={!theaterAll}
                   onClick={() => {
-                    markDirty();
-                    setQuality(q);
+                    if (theaterAll) {
+                      setTheaterAll(false);
+                      scheduleSave({ theaterAll: false });
+                    }
                   }}
                   style={{ flex: 1 }}
                 >
-                  {q}p
+                  Folders
                 </button>
-              ))}
-            </div>
-          </div>
+                <button
+                  type="button"
+                  className={theaterAll ? "active" : ""}
+                  aria-pressed={theaterAll}
+                  onClick={() => {
+                    if (!theaterAll) {
+                      setTheaterAll(true);
+                      scheduleSave({ theaterAll: true });
+                    }
+                  }}
+                  style={{ flex: 1 }}
+                >
+                  Everything on my PC
+                </button>
+              </div>
 
-          <div className="settings-field">
-            <span className="settings-label">Default audio</span>
-            <div className="seg-control" role="group" aria-label="Default audio">
-              <button
-                type="button"
-                className={audio === "sub" ? "active" : ""}
-                onClick={() => {
-                  markDirty();
-                  setAudio("sub");
-                }}
-                style={{ flex: 1 }}
-              >
-                Subtitled
-              </button>
-              <button
-                type="button"
-                className={audio === "dub" ? "active" : ""}
-                onClick={() => {
-                  markDirty();
-                  setAudio("dub");
-                }}
-                style={{ flex: 1 }}
-              >
-                English dub
-              </button>
-            </div>
-          </div>
+              {theater?.active && (
+                <div className="theater-live">
+                  <span className="theater-url">
+                    <Monitor size={12} />
+                    <code title={theater.url}>{theater.url}</code>
+                  </span>
+                  <span className="theater-pin">
+                    PIN <strong>{theater.pin}</strong>
+                    {onRotatePin && (
+                      <button
+                        type="button"
+                        className="theater-pin-rotate"
+                        aria-label="New PIN"
+                        title="New PIN"
+                        disabled={rotatingPin}
+                        onClick={async () => {
+                          setRotatingPin(true);
+                          try {
+                            await onRotatePin();
+                          } finally {
+                            setRotatingPin(false);
+                          }
+                        }}
+                      >
+                        <RefreshCw size={12} />
+                      </button>
+                    )}
+                  </span>
+                  {theater.lanUrl && (
+                    <button
+                      type="button"
+                      className="theater-copy-btn"
+                      aria-label="Copy theater link"
+                      title="Copy link"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(theater.lanUrl || "");
+                          setCopiedTheater(true);
+                          window.setTimeout(() => setCopiedTheater(false), 1500);
+                        } catch {}
+                      }}
+                    >
+                      {copiedTheater ? <Check size={13} /> : <Copy size={13} />}
+                    </button>
+                  )}
+                </div>
+              )}
 
-          <div className="settings-field">
-            <span className="settings-label">Lower-quality fallback</span>
-            <div className="seg-control" role="group" aria-label="Lower-quality fallback">
-              <button
-                type="button"
-                className={fallback ? "active" : ""}
-                onClick={() => {
-                  markDirty();
-                  setFallback(true);
-                }}
-                style={{ flex: 1 }}
-              >
-                Allow lower
-              </button>
-              <button
-                type="button"
-                className={!fallback ? "active" : ""}
-                onClick={() => {
-                  markDirty();
-                  setFallback(false);
-                }}
-                style={{ flex: 1 }}
-              >
-                Exact only
-              </button>
-            </div>
-          </div>
+              {theater?.active && (
+                <div className="theater-qr">
+                  <img
+                    key={`${theater.pin || ""}:${theater.lanUrl || ""}`}
+                    className="theater-qr-img"
+                    src={`/api/theater/qr.svg?pin=${encodeURIComponent(theater.pin || "")}`}
+                    alt="Theater pairing QR code"
+                    width={132}
+                    height={132}
+                    onError={(e) => {
+                      e.currentTarget.style.visibility = "hidden";
+                    }}
+                  />
+                  <div className="theater-qr-copy">
+                    <span className="theater-qr-title">
+                      <QrCode size={13} />
+                      Scan to open on your phone
+                    </span>
+                    {theater.lanUrl && (
+                      <code className="theater-qr-url" title={theater.lanUrl}>
+                        {theater.lanUrl}
+                      </code>
+                    )}
+                  </div>
+                </div>
+              )}
 
-          <div className="settings-field">
-            <span className="settings-label">On episode error</span>
-            <div className="seg-control" role="group" aria-label="On episode error">
-              <button
-                type="button"
-                className={onError === "pause" ? "active" : ""}
-                onClick={() => {
-                  markDirty();
-                  setOnError("pause");
-                }}
-                style={{ flex: 1 }}
-              >
-                Pause queue
-              </button>
-              <button
-                type="button"
-                className={onError === "continue" ? "active" : ""}
-                onClick={() => {
-                  markDirty();
-                  setOnError("continue");
-                }}
-                style={{ flex: 1 }}
-              >
-                Continue
-              </button>
-            </div>
-          </div>
+              {theater?.active && Array.isArray(theater.sessions) && (
+                <div className="theater-sessions">
+                  <span className="settings-label">Connected devices</span>
+                  {theater.sessions.length === 0 ? (
+                    <span className="theater-sessions-empty">
+                      No devices connected
+                    </span>
+                  ) : (
+                    <ul className="theater-session-list">
+                      {theater.sessions.map((session) => {
+                        const label = session.device || "Unknown device";
+                        const busyRevoke = revokingSessionId === session.id;
+                        return (
+                          <li key={session.id} className="theater-session-item">
+                            <div className="theater-session-main">
+                              <span className="theater-session-device">
+                                <Smartphone size={12} />
+                                <span title={label}>{label}</span>
+                              </span>
+                              <span className="theater-session-meta">
+                                <span title={session.ip}>{session.ip || "—"}</span>
+                                <span>{formatLastSeen(session.lastSeenAt)}</span>
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="theater-session-revoke"
+                              aria-label={`Revoke ${label}`}
+                              disabled={Boolean(revokingSessionId) || !onRevokeTheaterSession}
+                              onClick={async () => {
+                                if (!onRevokeTheaterSession || revokingSessionId) {
+                                  return;
+                                }
+                                setRevokingSessionId(session.id);
+                                try {
+                                  await onRevokeTheaterSession(session.id);
+                                } finally {
+                                  setRevokingSessionId(null);
+                                }
+                              }}
+                            >
+                              {busyRevoke ? (
+                                <Loader2 size={11} className="peak-spin" />
+                              ) : (
+                                <X size={11} />
+                              )}
+                              Revoke
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
 
-          <div style={{ marginTop: "auto", paddingTop: 12 }}>
-            <button
-              type="submit"
-              className="firn-btn-primary"
-              disabled={busy || !folder.trim()}
-              style={{ width: "100%", justifyContent: "center" }}
-            >
-              <Check size={15} />
-              {busy ? "Saving…" : "Save settings"}
-            </button>
-          </div>
-        </form>
+              <div className="theater-idle-row">
+                <span className="settings-label" id="theater-idle-lock-label">
+                  Auto-lock
+                </span>
+                <div className="theater-idle-select">
+                  <FirnSelect
+                    value={String(theaterIdleLockMin)}
+                    options={THEATER_IDLE_OPTIONS}
+                    onChange={(next) => {
+                      const value = normalizeIdleLock(Number(next));
+                      setTheaterIdleLockMin(value);
+                      scheduleSave({ theaterIdleLockMin: value });
+                    }}
+                    ariaLabel="Auto-lock when idle"
+                    variant="compact"
+                    align="right"
+                  />
+                </div>
+              </div>
+
+              {!theaterAll && (
+                <div className="theater-folders">
+                  <ul className="theater-folder-list">
+                    <li className="theater-folder-item theater-folder-lib">
+                      <FolderOpen size={13} />
+                      <span title="Episode Desk library">Episode Desk library</span>
+                      <em>Always on</em>
+                    </li>
+                    {theaterFolders.map((folder) => (
+                      <li key={folder} className="theater-folder-item">
+                        <FolderOpen size={13} />
+                        <span title={folder}>{folder}</span>
+                        <button
+                          type="button"
+                          className="theater-folder-remove"
+                          aria-label={`Remove ${folder}`}
+                          onClick={() => {
+                            const next = theaterFolders.filter((f) => f !== folder);
+                            setTheaterFolders(next);
+                            scheduleSave({ theaterFolders: next });
+                          }}
+                        >
+                          <X size={13} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="theater-folder-add">
+                    <button
+                      type="button"
+                      className="firn-btn-ghost theater-add-btn"
+                      disabled={pickingFolder}
+                      onClick={async () => {
+                        if (!onPickFolder) return;
+                        setPickingFolder(true);
+                        try {
+                          const picked = await onPickFolder();
+                          if (
+                            picked &&
+                            !theaterFolders.some(
+                              (f) => f.toLowerCase() === picked.toLowerCase(),
+                            )
+                          ) {
+                            const next = [...theaterFolders, picked];
+                            setTheaterFolders(next);
+                            scheduleSave({ theaterFolders: next });
+                          }
+                        } finally {
+                          setPickingFolder(false);
+                        }
+                      }}
+                    >
+                      {pickingFolder ? (
+                        <Loader2 size={13} className="peak-spin" />
+                      ) : (
+                        <FolderPlus size={13} />
+                      )}
+                      {pickingFolder ? "Choosing…" : "Add folder"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <p className="settings-hint" style={{ marginTop: "auto", paddingTop: 8 }}>
+            <Check size={11} /> Changes save as you make them.
+          </p>
+        </div>
       </aside>
     </>
   );
 };
+
+const THEME_KEY = "episode-desk-theme";
+
+function currentTheme(): "firn" | "nocturne" {
+  if (typeof window === "undefined") return "firn";
+  try {
+    return window.localStorage.getItem(THEME_KEY) === "nocturne"
+      ? "nocturne"
+      : "firn";
+  } catch {
+    return "firn";
+  }
+}
+
+export function applyTheme(next: "firn" | "nocturne") {
+  const root = document.documentElement;
+  if (next === "nocturne") root.setAttribute("data-theme", "nocturne");
+  else root.removeAttribute("data-theme");
+  try {
+    window.localStorage.setItem(THEME_KEY, next);
+  } catch {
+    /* a blocked storage quota only costs the memory of the choice */
+  }
+}

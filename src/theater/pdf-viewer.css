@@ -1,0 +1,667 @@
+/* Firn Theater PDF viewer — self-contained styles (no dependency on theater.css). */
+
+.pdfv-root {
+  --pdfv-bg: #0b0e0d;
+  --pdfv-bg-deep: #070909;
+  --pdfv-panel: #0f1312;
+  --pdfv-panel-soft: rgba(15, 19, 18, 0.94);
+  --pdfv-ink: #f6f3ec;
+  --pdfv-ink-soft: #d8d5cc;
+  --pdfv-ink-muted: #a7b2ad;
+  --pdfv-celadon: #6fb3a8;
+  --pdfv-celadon-hover: #8ac6bb;
+  --pdfv-celadon-soft: rgba(111, 179, 168, 0.14);
+  --pdfv-celadon-line: rgba(111, 179, 168, 0.36);
+  --pdfv-rule: rgba(255, 255, 255, 0.08);
+  --pdfv-rule-strong: rgba(255, 255, 255, 0.16);
+  --pdfv-paper: #f4f1e8;
+  --pdfv-paper-shade: #eae5da;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: var(--pdfv-bg);
+  color: var(--pdfv-ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+}
+
+.pdfv-root *,
+.pdfv-root *::before,
+.pdfv-root *::after {
+  box-sizing: border-box;
+}
+
+.pdfv-root:fullscreen,
+.pdfv-root:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+  background: var(--pdfv-bg);
+}
+
+/* --------------------------------------------------------------------------
+   Toolbar
+   -------------------------------------------------------------------------- */
+.pdfv-toolbar {
+  position: relative;
+  z-index: 6;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  padding-top: calc(8px + env(safe-area-inset-top, 0px));
+  background: var(--pdfv-panel-soft);
+  border-bottom: 1px solid var(--pdfv-rule);
+}
+
+.pdfv-toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pdfv-toolbar-titles {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.pdfv-toolbar-controls {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+}
+
+.pdfv-title {
+  min-width: 0;
+  margin-left: 4px;
+  overflow: hidden;
+  color: var(--pdfv-ink);
+  font-family: "Fraunces", "Iowan Old Style", Georgia, "Times New Roman", serif;
+  font-size: 15px;
+  font-weight: 540;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pdfv-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--pdfv-ink-soft);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.pdfv-btn svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+}
+
+.pdfv-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.pdfv-btn:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.pdfv-btn.pdfv-is-active,
+.pdfv-btn[aria-pressed="true"] {
+  background: var(--pdfv-celadon-soft);
+  border-color: var(--pdfv-celadon-line);
+  color: var(--pdfv-celadon);
+}
+
+.pdfv-btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.pdfv-btn:focus-visible,
+.pdfv-thumb:focus-visible {
+  outline: 2px solid var(--pdfv-celadon);
+  outline-offset: 2px;
+}
+
+.pdfv-btn:focus:not(:focus-visible),
+.pdfv-thumb:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.pdfv-divider {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 3px;
+  background: var(--pdfv-rule-strong);
+}
+
+.pdfv-page-indicator,
+.pdfv-zoom-readout {
+  flex: none;
+  color: var(--pdfv-ink-soft);
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.pdfv-page-indicator {
+  min-width: 88px;
+  padding: 0 4px;
+  text-align: center;
+}
+
+.pdfv-zoom-readout {
+  min-width: 40px;
+  color: var(--pdfv-ink-muted);
+  text-align: center;
+}
+
+/* --------------------------------------------------------------------------
+   Body, sidebar, pages
+   -------------------------------------------------------------------------- */
+.pdfv-body {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(1100px 560px at 50% -12%, #131918 0%, #0b0e0d 56%, var(--pdfv-bg-deep) 100%);
+}
+
+.pdfv-sidebar {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 176px;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  background: rgba(13, 17, 16, 0.94);
+  border-right: 1px solid var(--pdfv-rule);
+}
+
+.pdfv-sidebar[hidden] {
+  display: none;
+}
+
+.pdfv-sidebar-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px 6px;
+  color: var(--pdfv-ink-muted);
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.pdfv-sidebar-count {
+  color: var(--pdfv-celadon);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.pdfv-thumbs {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  padding: 8px 10px 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  overscroll-behavior: contain;
+}
+
+.pdfv-thumbs::-webkit-scrollbar,
+.pdfv-pages::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.pdfv-thumbs::-webkit-scrollbar-thumb,
+.pdfv-pages::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  background-clip: padding-box;
+}
+
+.pdfv-thumbs::-webkit-scrollbar-corner,
+.pdfv-pages::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.pdfv-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 5px 5px 4px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--pdfv-ink-muted);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.pdfv-thumb:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--pdfv-ink);
+}
+
+.pdfv-thumb.pdfv-is-active {
+  background: var(--pdfv-celadon-soft);
+  border-color: var(--pdfv-celadon-line);
+  color: var(--pdfv-ink);
+}
+
+.pdfv-thumb-frame {
+  position: relative;
+  display: block;
+  width: 120px;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--pdfv-paper);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+}
+
+.pdfv-thumb-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.pdfv-thumb.pdfv-is-rendered .pdfv-thumb-canvas {
+  opacity: 1;
+}
+
+.pdfv-thumb-num {
+  color: currentColor;
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  opacity: 0.82;
+}
+
+.pdfv-main {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pdfv-pages {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 18px 18px 28px;
+  overflow: auto;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pdfv-pages:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px rgba(111, 179, 168, 0.62);
+}
+
+.pdfv-page {
+  position: relative;
+  flex: none;
+  margin: 0 auto 14px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--pdfv-paper);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.46), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.pdfv-page:last-child {
+  margin-bottom: 0;
+}
+
+.pdfv-page:not(.pdfv-is-rendered)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, var(--pdfv-paper) 0%, var(--pdfv-paper-shade) 100%);
+}
+
+.pdfv-page:not(.pdfv-is-rendered)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0) 24%,
+    rgba(255, 255, 255, 0.52) 42%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  transform: translateX(-100%);
+  animation: pdfv-shimmer 1.7s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.pdfv-page.pdfv-is-error {
+  background: #241314;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.46), inset 0 0 0 1px rgba(220, 110, 100, 0.38);
+}
+
+.pdfv-page-canvas {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+  background: transparent;
+}
+
+.pdfv-page.pdfv-is-rendered .pdfv-page-canvas {
+  opacity: 1;
+}
+
+.pdfv-page-badge {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(11, 14, 13, 0.1);
+  color: #4f5a55;
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.pdfv-page.pdfv-is-rendered .pdfv-page-badge {
+  opacity: 0;
+}
+
+.pdfv-page.pdfv-is-rendered:hover .pdfv-page-badge {
+  opacity: 0.8;
+}
+
+/* --------------------------------------------------------------------------
+   Loading / error overlays
+   -------------------------------------------------------------------------- */
+.pdfv-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(11, 14, 13, 0.93);
+  text-align: center;
+}
+
+.pdfv-overlay[hidden] {
+  display: none;
+}
+
+.pdfv-state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 380px;
+}
+
+.pdfv-spinner {
+  width: 26px;
+  height: 26px;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-top-color: var(--pdfv-celadon);
+  border-radius: 50%;
+  animation: pdfv-spin 0.8s linear infinite;
+}
+
+.pdfv-loading-text {
+  color: var(--pdfv-ink-soft);
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.pdfv-error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--pdfv-celadon-soft);
+  color: var(--pdfv-celadon);
+}
+
+.pdfv-error-icon svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.pdfv-error-title {
+  color: var(--pdfv-ink);
+  font-family: "Fraunces", "Iowan Old Style", Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 540;
+  letter-spacing: 0.005em;
+}
+
+.pdfv-error-msg {
+  max-width: 42ch;
+  margin: 0;
+  color: var(--pdfv-ink-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+@keyframes pdfv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pdfv-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Responsive: tighter toolbar; thumbnails become an overlay drawer
+   -------------------------------------------------------------------------- */
+@media (max-width: 860px) {
+  .pdfv-toolbar {
+    gap: 4px 8px;
+    padding: 7px 10px;
+    padding-top: calc(7px + env(safe-area-inset-top, 0px));
+  }
+
+  .pdfv-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .pdfv-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .pdfv-page-indicator {
+    min-width: 82px;
+  }
+}
+
+@media (max-width: 720px) {
+  .pdfv-sidebar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(78vw, 220px);
+    height: auto;
+    background: rgba(12, 16, 15, 0.985);
+    border-right: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 14px 0 34px rgba(0, 0, 0, 0.55);
+  }
+
+  .pdfv-toolbar-titles {
+    flex: 1 1 100%;
+  }
+
+  .pdfv-toolbar-controls {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  .pdfv-divider {
+    display: none;
+  }
+
+  .pdfv-title {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 560px) {
+  .pdfv-toolbar {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .pdfv-toolbar-controls {
+    gap: 2px 3px;
+  }
+
+  .pdfv-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  .pdfv-btn svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .pdfv-page-indicator {
+    min-width: 76px;
+    font-size: 10.5px;
+  }
+
+  .pdfv-zoom-readout {
+    min-width: 34px;
+    font-size: 10.5px;
+  }
+
+  .pdfv-pages {
+    padding: 12px 10px 22px;
+  }
+
+  .pdfv-page {
+    margin-bottom: 10px;
+  }
+
+  .pdfv-overlay {
+    padding: 18px;
+  }
+}
+
+/* Short landscape screens: keep more room for the page. */
+@media (max-height: 520px) {
+  .pdfv-toolbar {
+    padding-top: calc(5px + env(safe-area-inset-top, 0px));
+    padding-bottom: 5px;
+  }
+
+  .pdfv-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .pdfv-pages {
+    padding-top: 12px;
+    padding-bottom: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdfv-root *,
+  .pdfv-root *::before,
+  .pdfv-root *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .pdfv-page:not(.pdfv-is-rendered)::after {
+    animation: none;
+    transform: none;
+    opacity: 0.35;
+  }
+}

@@ -40,6 +40,8 @@ export interface EpisodeEntry {
   hasDub: boolean;
   playUrl: string | null;
   createdAt: string | null;
+  /** Placeholder beyond the released list — episode has not aired yet. */
+  unaired?: boolean;
 }
 
 export interface SeriesDetail {
@@ -56,6 +58,12 @@ export interface SeriesDetail {
   year: number | null;
   studio: string | null;
   episodes: EpisodeEntry[];
+  /** Download-menu options discovered from the first aired episode; null = unknown. */
+  availableQualities?: Array<{
+    resolution: number;
+    sub: boolean;
+    dub: boolean;
+  }> | null;
 }
 
 export interface CatalogIssue {

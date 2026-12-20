@@ -19,6 +19,28 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1073741824).toFixed(2)} GB`;
 }
 
+export function formatSpeed(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return "";
+  if (bytesPerSec < 1048576) return `${Math.round(bytesPerSec / 1024)} KB/s`;
+  return `${(bytesPerSec / 1048576).toFixed(1)} MB/s`;
+}
+
+export function formatEta(etaSeconds: number | null | undefined): string {
+  if (etaSeconds == null || !Number.isFinite(etaSeconds) || etaSeconds <= 0) {
+    return "";
+  }
+  const sec = Math.ceil(etaSeconds);
+  if (sec < 60) return `${sec}s`;
+  const mins = Math.floor(sec / 60);
+  const remSec = sec % 60;
+  if (mins < 60) {
+    return remSec > 0 ? `${mins}m ${String(remSec).padStart(2, "0")}s` : `${mins}m`;
+  }
+  const hrs = Math.floor(mins / 60);
+  const remMin = mins % 60;
+  return `${hrs}h ${String(remMin).padStart(2, "0")}m`;
+}
+
 export function sanitizeFolderName(title: string): string {
   const cleaned =
     title
@@ -113,7 +135,9 @@ export function serializeEpisodeSet(selected: Iterable<number>): string {
 
 export function formatRelativeTime(createdAt: string | null): string {
   if (!createdAt) return "";
-  const parsed = Date.parse(createdAt.includes("T") ? createdAt : `${createdAt.replace(" ", "T")}Z`);
+  const parsed = Date.parse(
+    createdAt.includes("T") ? createdAt : `${createdAt.replace(" ", "T")}Z`,
+  );
   if (Number.isNaN(parsed)) return "";
   const diffSec = Math.max(0, Math.floor((Date.now() - parsed) / 1000));
   if (diffSec < 60) return "just now";

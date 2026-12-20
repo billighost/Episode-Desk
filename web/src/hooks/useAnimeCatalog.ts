@@ -27,6 +27,13 @@ export function useAnimeCatalog() {
 
   const searchAbortRef = useRef<AbortController | null>(null);
   const seriesAbortRef = useRef<AbortController | null>(null);
+  const autoRetriesRef = useRef(0);
+
+  // Mirrors homeIssue so callbacks can read it without stale closures.
+  const issueRef = useRef<CatalogIssue | null>(null);
+  useEffect(() => {
+    issueRef.current = homeIssue;
+  }, [homeIssue]);
 
   const loadHome = useCallback(async (targetPage: number, force = false) => {
     setLoadingHome(true);
@@ -52,6 +59,7 @@ export function useAnimeCatalog() {
         return;
       }
       setReleases(data.items || []);
+      autoRetriesRef.current = 0;
       setPage(data.page || targetPage);
       setLastPage(data.lastPage || 1);
     } catch {
@@ -67,6 +75,20 @@ export function useAnimeCatalog() {
   useEffect(() => {
     void loadHome(page);
   }, [loadHome, page]);
+
+  // A transient outage must self-heal instead of latching the panel forever.
+  // Bounded to two background retries; the panel's Retry button covers the rest.
+  useEffect(() => {
+    if (!homeIssue || loadingHome) return;
+    if (autoRetriesRef.current >= 2) return;
+    const targetPage = page;
+    const delayMs = 1800 * (autoRetriesRef.current + 1);
+    const timer = window.setTimeout(() => {
+      autoRetriesRef.current += 1;
+      void loadHome(targetPage, false);
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [homeIssue, loadHome, loadingHome, page]);
 
   // Debounced live search
   useEffect(() => {
@@ -195,12 +217,23 @@ export function useAnimeCatalog() {
     }
   }, [activeSessionSlug, loadHome, openSeries, page]);
 
+  // Explicit user Retry, and the tab-switch reset. Clears a stuck panel and
+  // rearms auto-retries. A healthy list is left untouched so switching stays
+  // instant and does not force extra network work.
+  const retryHome = useCallback(() => {
+    autoRetriesRef.current = 0;
+    if (!issueRef.current) return;
+    setHomeIssue(null);
+    void loadHome(page, true);
+  }, [loadHome, page]);
+
   return {
     page,
     lastPage,
     releases,
     loadingHome,
     homeIssue,
+    retryHome,
     goToPage,
     query,
     setQuery,

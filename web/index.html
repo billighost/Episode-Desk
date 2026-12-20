@@ -4,12 +4,172 @@
     <meta charset="utf-8" />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#eae5dc" />
+    <meta name="theme-color" content="#eae5dc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14181a" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Episode Desk" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>Episode Desk</title>
+    <!-- Upgrade #39: the Firn Archive mark as the tab icon. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" href="/favicon.ico" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Upgrade #11: preload the three Latin faces the first paint needs. -->
+    <link
+      rel="preload"
+      href="/fraunces-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fraunces-latin-wght-italic.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/dm-sans-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <style>
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: #eae5dc;
+        color: #18201d;
+        font-family: "Fraunces Variable", "Fraunces", Georgia, serif;
+        transition: opacity 0.32s ease;
+      }
+      #boot .boot-mark {
+        display: block;
+        width: 48px;
+        height: 48px;
+      }
+      #boot .boot-wordmark {
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        line-height: 1.1;
+      }
+      #boot .boot-bar {
+        position: relative;
+        width: 132px;
+        height: 3px;
+        border-radius: 99px;
+        overflow: hidden;
+        background: rgba(31, 102, 94, 0.18);
+      }
+      #boot .boot-bar::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, transparent, #1f665e, transparent);
+        animation: bootRidge 1.35s ease-in-out infinite;
+      }
+      #boot.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+      @keyframes bootRidge {
+        0% {
+          transform: translateX(-120%);
+        }
+        100% {
+          transform: translateX(340%);
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        #boot {
+          background: #14181a;
+          color: #e8e9e4;
+        }
+        #boot .boot-bar {
+          background: rgba(111, 179, 168, 0.2);
+        }
+        #boot .boot-bar::after {
+          background: linear-gradient(90deg, transparent, #6fb3a8, transparent);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot {
+          transition: none;
+        }
+        #boot .boot-bar::after {
+          animation: none;
+          width: 100%;
+          opacity: 0.65;
+        }
+      }
+    </style>
     <link rel="stylesheet" href="/desk.css" />
     <script type="module" src="/desk.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot" role="status" aria-label="Loading Episode Desk">
+        <svg
+          class="boot-mark"
+          width="48"
+          height="48"
+          viewBox="0 0 48 48"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          <rect
+            x="2.5"
+            y="2.5"
+            width="43"
+            height="43"
+            rx="4"
+            fill="#F6F3EC"
+            stroke="#18201D"
+            stroke-width="2"
+          />
+          <path
+            d="M6 6H42V24.5C34 21 26 28.5 17 26C12 24.6 8.8 25.5 6 27V6Z"
+            fill="#18201D"
+          />
+          <rect
+            x="18"
+            y="11"
+            width="12"
+            height="7.5"
+            rx="1"
+            stroke="#F6F3EC"
+            stroke-width="1.5"
+          />
+          <circle cx="35" cy="14.5" r="2.5" fill="#1F665E" />
+          <path
+            d="M8 32.5C16 29.5 26 35 40 30.5"
+            stroke="#1F665E"
+            stroke-width="1.6"
+          />
+          <path
+            d="M8 37.5C18 35.2 28 39.2 40 36"
+            stroke="#18201D"
+            stroke-width="1.2"
+            stroke-dasharray="2 2.2"
+          />
+        </svg>
+        <span class="boot-wordmark">Episode Desk</span>
+        <span class="boot-bar" aria-hidden="true"></span>
+      </div>
+    </div>
   </body>
 </html>

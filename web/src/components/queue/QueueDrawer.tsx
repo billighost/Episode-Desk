@@ -1,19 +1,50 @@
-import React, { useMemo, useState } from "react";
-import { ArrowDownToLine, Pause, Play, Search, X } from "lucide-react";
-import type {
-  DeskSnapshot,
-  QueueActionOp,
-} from "../../types/queue";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  Film,
+  FolderOpen,
+  Layers,
+  ListPlus,
+  Pause,
+  Play,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
+import type { DeskSnapshot, QueueActionOp } from "../../types/queue";
 import { formatBytes, isActiveJob } from "../../utils/episodes";
-import { QueueItemRow } from "./QueueItemRow";
+import { useModalDrawer, useTablistKeys } from "../../hooks/useModalDrawer";
+import {
+  formatQueueChit,
+  formatQueueTrackLabel,
+  QueueItemRow,
+} from "./QueueItemRow";
 
 interface QueueDrawerProps {
   open: boolean;
   snapshot: DeskSnapshot | null;
   busy: boolean;
   onClose: () => void;
-  onAction: (op: QueueActionOp, id?: string) => void;
+  onAction: (op: QueueActionOp, id?: string, extra?: Record<string, unknown>) => void;
+  onRevealFile: (id: string) => void;
+  onOpenFile: (id: string) => void;
+  onFocusVerification: () => void;
+  onLaunchBrave: () => void;
+  onScanLibrary?: () => void;
+  onResumeInterrupted?: () => void;
+  onOpenFolder?: (target: string | { title: string; season?: number; isMovie?: boolean }) => void;
+  onWritePlaylist?: (folder: string) => void;
+  onCleanupWatched?: () => void;
+  onWatchlistChange?: (op: QueueActionOp, payload?: Record<string, unknown>) => void;
 }
+
+type QueueFilter = "all" | "active" | "waiting" | "done" | "stopped";
+
+const TABS = ["queue", "library"] as const;
 
 export const QueueDrawer: React.FC<QueueDrawerProps> = ({
   open,
@@ -21,12 +52,40 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
   busy,
   onClose,
   onAction,
+  onRevealFile,
+  onOpenFile,
+  onFocusVerification,
+  onLaunchBrave,
+  onScanLibrary,
+  onResumeInterrupted,
+  onOpenFolder,
+  onWritePlaylist,
+  onCleanupWatched,
+  onWatchlistChange,
 }) => {
   const [tab, setTab] = useState<"queue" | "library">("queue");
   const [libFilter, setLibFilter] = useState<string>("");
+  const [filter, setFilter] = useState<QueueFilter>("all");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  // Upgrade #31: drag-to-reorder state for pending items.
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<{
+    id: string;
+    side: "top" | "bottom";
+  } | null>(null);
+  // Upgrade #77: Firn Theater preview modal.
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [confirmCleanup, setConfirmCleanup] = useState<boolean>(false);
+
+  const panelRef = useModalDrawer(open, onClose);
+  const tablistKeys = useTablistKeys(TABS, tab, (next) =>
+    setTab(next as "queue" | "library"),
+  );
 
   const items = snapshot?.items || [];
   const library = snapshot?.history || [];
+  const interrupted = snapshot?.interruptedCount || 0;
+  const staging = snapshot?.staging || [];
 
   const { ordered, pending, activeCount, doneCount, stoppedCount } = useMemo(() => {
     const activeList = items.filter((i) => isActiveJob(i.status));
@@ -46,30 +105,107 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
     };
   }, [items]);
 
-  const filteredLibrary = useMemo(() => {
+  // Upgrade #28: the four metric cells are now filters.
+  const visibleItems = useMemo(() => {
+    if (filter === "all") return ordered;
+    if (filter === "active") return ordered.filter((i) => isActiveJob(i.status));
+    if (filter === "waiting") return ordered.filter((i) => i.status === "queued");
+    if (filter === "done") return ordered.filter((i) => i.status === "saved");
+    return ordered.filter((i) => i.status === "cancelled" || i.status === "error");
+  }, [filter, ordered]);
+
+  // Upgrade #76: group the saved list by show instead of one flat run.
+  const groupedLibrary = useMemo(() => {
     const q = libFilter.trim().toLowerCase();
-    if (!q) return library;
-    return library.filter((entry) =>
-      `${entry.title} ${entry.episode} ${entry.file.filename}`
-        .toLowerCase()
-        .includes(q),
-    );
+    const filtered = !q
+      ? library
+      : library.filter((entry) => {
+          const subNames = (entry.file.subtitles || [])
+            .map((s) => s.filename)
+            .join(" ");
+          return `${entry.title} ${entry.episode} ${entry.file.filename} ${
+            entry.file.subtitle?.filename || ""
+          } ${subNames}`
+            .toLowerCase()
+            .includes(q);
+        });
+
+    const groups = new Map<string, typeof filtered>();
+    for (const entry of filtered) {
+      const key = entry.title.trim() || "Untitled";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(entry);
+    }
+    return [...groups.entries()].map(([title, entries]) => ({
+      title,
+      entries: entries.sort((a, b) => (a.season || 0) - (b.season || 0) || a.episode - b.episode),
+      bytes: entries.reduce((sum, e) => sum + (e.file.bytes || 0), 0),
+    }));
   }, [libFilter, library]);
+
+  // Upgrade #75: watched tracking helpers.
+  const watchedEntries = useMemo(
+    () => library.filter((e) => e.watched && !e.fileMissing),
+    [library],
+  );
+  const previewEntry = useMemo(
+    () => (previewId ? library.find((e) => e.id === previewId) || null : null),
+    [library, previewId],
+  );
+  const previewSubs = useMemo(() => {
+    if (!previewEntry) return [];
+    return previewEntry.file.subtitles && previewEntry.file.subtitles.length
+      ? previewEntry.file.subtitles
+      : previewEntry.file.subtitle
+        ? [previewEntry.file.subtitle]
+        : [];
+  }, [previewEntry]);
+
+  // Upgrade #77: close the preview on Escape.
+  useEffect(() => {
+    if (!previewId) return;
+    function onEsc(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setPreviewId(null);
+      }
+    }
+    document.addEventListener("keydown", onEsc, true);
+    return () => document.removeEventListener("keydown", onEsc, true);
+  }, [previewId]);
 
   if (!open) return null;
 
   const hasClearable = doneCount + stoppedCount > 0;
 
+  const copyPath = async (id: string, fullPath: string) => {
+    try {
+      await navigator.clipboard.writeText(fullPath);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1400);
+    } catch {
+      /* clipboard may be blocked; the path is still visible in the tooltip */
+    }
+  };
+
   return (
     <>
       <div className="drawer-backdrop" onClick={onClose} aria-hidden="true" />
-      <aside className="side-drawer" aria-label="Downloads">
+      <aside
+        className="side-drawer"
+        aria-label="Downloads"
+        role="dialog"
+        aria-modal="true"
+        ref={panelRef as React.RefObject<HTMLElement | null>}
+      >
         <div className="drawer-head">
-          <div className="seg-control" role="tablist">
+          <div className="seg-control" role="tablist" onKeyDown={tablistKeys.onKeyDown}>
             <button
               type="button"
               role="tab"
+              data-tab-value="queue"
               aria-selected={tab === "queue"}
+              tabIndex={tab === "queue" ? 0 : -1}
               className={tab === "queue" ? "active" : ""}
               onClick={() => setTab("queue")}
             >
@@ -78,7 +214,9 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
             <button
               type="button"
               role="tab"
+              data-tab-value="library"
               aria-selected={tab === "library"}
+              tabIndex={tab === "library" ? 0 : -1}
               className={tab === "library" ? "active" : ""}
               onClick={() => setTab("library")}
             >
@@ -86,84 +224,176 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
-            className="icon-act-btn"
-            onClick={onClose}
-            aria-label="Close panel"
-          >
-            <X size={16} />
-          </button>
+          <div className="drawer-head-actions">
+            {/* Upgrade #27: Pause/Resume lives here instead of its own row. */}
+            {tab === "queue" && (items.length > 0 || snapshot?.paused) && (
+              <button
+                type="button"
+                className={`drawer-pause-pill ${snapshot?.paused ? "paused" : ""}`}
+                disabled={busy}
+                onClick={() => onAction(snapshot?.paused ? "resume" : "pause")}
+                aria-label={snapshot?.paused ? "Resume queue" : "Pause queue"}
+                title={snapshot?.paused ? "Resume queue" : "Pause queue"}
+              >
+                {snapshot?.paused ? <Play size={13} /> : <Pause size={13} />}
+                <span>{snapshot?.paused ? "Resume" : "Pause"}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-act-btn"
+              onClick={onClose}
+              aria-label="Close panel"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         <div className="drawer-body">
           {tab === "queue" ? (
             <>
-              <div className="queue-metrics">
-                <div className="queue-metric-cell">
-                  <b>{String(activeCount).padStart(2, "0")}</b>
-                  <span>Active</span>
+              {interrupted > 0 && (
+                <button
+                  type="button"
+                  className="resume-banner"
+                  disabled={busy}
+                  onClick={onResumeInterrupted}
+                >
+                  <RotateCcw size={14} />
+                  <span>
+                    {interrupted} download{interrupted === 1 ? "" : "s"} stopped when
+                    the app closed — resume batch
+                  </span>
+                </button>
+              )}
+
+              {staging.map((entry) => (
+                <div
+                  key={`${entry.provider}-${entry.itemId}`}
+                  className={`queue-staging-strip ${entry.ready ? "is-ready" : ""}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span className="queue-staging-dot" aria-hidden="true" />
+                  <span>{entry.detail || "Preparing the next episode…"}</span>
                 </div>
-                <div className="queue-metric-cell">
-                  <b>{String(pending.length).padStart(2, "0")}</b>
-                  <span>Waiting</span>
-                </div>
-                <div className="queue-metric-cell">
-                  <b>{String(doneCount).padStart(2, "0")}</b>
-                  <span>Done</span>
-                </div>
-                <div className="queue-metric-cell">
-                  <b>{String(stoppedCount).padStart(2, "0")}</b>
-                  <span>Stopped</span>
-                </div>
+              ))}
+
+              <div className="queue-metrics" role="group" aria-label="Filter queue">
+                {(
+                  [
+                    ["active", activeCount, "Active"],
+                    ["waiting", pending.length, "Waiting"],
+                    ["done", doneCount, "Done"],
+                    ["stopped", stoppedCount, "Stopped"],
+                  ] as const
+                ).map(([key, count, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`queue-metric-cell ${filter === key ? "is-active" : ""}`}
+                    aria-pressed={filter === key}
+                    onClick={() => setFilter((f) => (f === key ? "all" : key))}
+                  >
+                    <b>{String(count).padStart(2, "0")}</b>
+                    <span>{label}</span>
+                  </button>
+                ))}
               </div>
 
-              {(items.length > 0 || snapshot?.paused) && (
-                <div className="queue-controls-bar">
+              {hasClearable && (
+                <div className="queue-subbar">
                   <button
                     type="button"
-                    className="firn-btn-ghost"
+                    className="link-clear"
                     disabled={busy}
-                    onClick={() => onAction(snapshot?.paused ? "resume" : "pause")}
+                    onClick={() => onAction("clear-finished")}
                   >
-                    {snapshot?.paused ? <Play size={13} /> : <Pause size={13} />}
-                    {snapshot?.paused ? "Resume" : "Pause"}
+                    Clear done &amp; cancelled
                   </button>
-
-                  {hasClearable && (
-                    <button
-                      type="button"
-                      className="firn-btn-ghost"
-                      disabled={busy}
-                      onClick={() => onAction("clear-finished")}
-                    >
-                      Clear done &amp; cancelled
-                    </button>
-                  )}
                 </div>
               )}
 
-              {!ordered.length ? (
-                <div
-                  style={{
-                    padding: "48px 16px",
-                    textAlign: "center",
-                    color: "var(--ink-2)",
-                    fontSize: 13.5,
-                  }}
-                >
-                  Queue is empty. Select an anime and choose episodes to download.
+              {/* Upgrade #47: polite announcements of queue transitions. */}
+              <p className="sr-only" role="status" aria-live="polite">
+                {activeCount > 0
+                  ? `${activeCount} downloading, ${pending.length} waiting.`
+                  : `${pending.length} waiting, ${doneCount} done, ${stoppedCount} stopped.`}
+              </p>
+
+              {!visibleItems.length ? (
+                <div className="drawer-empty">
+                  {filter === "all"
+                    ? "Queue is empty. Select a title and choose episodes to download."
+                    : `Nothing ${filter} right now.`}
                 </div>
               ) : (
-                <ul className="queue-items-list">
-                  {ordered.map((item) => (
+                <ul
+                  className={`queue-items-list ${dragId ? "is-dragging-list" : ""}`}
+                  onDragOver={(e) => {
+                    // Dropping in the empty space below the rows sends the
+                    // dragged item to the end of the waiting list.
+                    if (!dragId) return;
+                    if (e.target === e.currentTarget) {
+                      e.preventDefault();
+                      setDragOver(null);
+                    }
+                  }}
+                  onDrop={(e) => {
+                    if (!dragId || e.target !== e.currentTarget) return;
+                    e.preventDefault();
+                    const lastPending = pending[pending.length - 1];
+                    if (lastPending && lastPending.id !== dragId) {
+                      onAction("reorder", dragId, {
+                        beforeId: lastPending.id,
+                        after: true,
+                      });
+                    }
+                    setDragId(null);
+                    setDragOver(null);
+                  }}
+                >
+                  {visibleItems.map((item) => (
                     <QueueItemRow
                       key={item.id}
                       item={item}
                       pendingIndex={pending.indexOf(item)}
                       pendingTotal={pending.length}
                       busy={busy}
+                      dragEnabled={filter === "all" || filter === "waiting"}
+                      dragActive={dragId !== null}
+                      isDragging={dragId === item.id}
+                      dragOverSide={
+                        dragId && dragOver?.id === item.id && dragId !== item.id
+                          ? dragOver.side
+                          : null
+                      }
+                      onDragStart={(id) => setDragId(id)}
+                      onDragOver={(id, side) => {
+                        setDragOver((prev) =>
+                          prev?.id === id && prev.side === side ? prev : { id, side },
+                        );
+                      }}
+                      onDragEnd={() => {
+                        setDragId(null);
+                        setDragOver(null);
+                      }}
+                      onDropOn={(targetId, side) => {
+                        if (dragId && dragId !== targetId) {
+                          onAction("reorder", dragId, {
+                            beforeId: targetId,
+                            after: side === "bottom",
+                          });
+                        }
+                        setDragId(null);
+                        setDragOver(null);
+                      }}
                       onAction={(op, id) => onAction(op, id)}
+                      onRevealFile={onRevealFile}
+                      onOpenFile={onOpenFile}
+                      onFocusVerification={onFocusVerification}
+                      onLaunchBrave={onLaunchBrave}
                     />
                   ))}
                 </ul>
@@ -171,75 +401,388 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
             </>
           ) : (
             <>
-              <div className="range-hollow-input" style={{ height: 40 }}>
+              <div className="range-hollow-input library-filter" >
                 <Search size={14} />
                 <input
                   type="search"
                   value={libFilter}
                   onChange={(e) => setLibFilter(e.target.value)}
-                  placeholder="Filter saved episodes…"
-                  aria-label="Filter saved episodes"
+                  placeholder="Filter saved items…"
+                  aria-label="Filter saved items"
                 />
+                {libFilter && (
+                  <button
+                    type="button"
+                    className="search-clear-btn"
+                    onClick={() => setLibFilter("")}
+                    aria-label="Clear library filter"
+                    title="Clear filter"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
 
-              {!filteredLibrary.length ? (
-                <div
-                  style={{
-                    padding: "48px 16px",
-                    textAlign: "center",
-                    color: "var(--ink-2)",
-                    fontSize: 13.5,
-                  }}
-                >
-                  {libFilter ? "No matching saved episodes." : "No saved episodes yet."}
+              <div className="queue-subbar library-subbar">
+                {onScanLibrary && (
+                  <button
+                    type="button"
+                    className="link-clear"
+                    disabled={busy}
+                    onClick={onScanLibrary}
+                  >
+                    <Layers size={12} /> Scan folder for existing files
+                  </button>
+                )}
+                {onOpenFolder && (
+                  <button
+                    type="button"
+                    className="link-clear"
+                    onClick={() => onOpenFolder("")}
+                    title="Open the Episode Desk library folder"
+                  >
+                    <FolderOpen size={12} /> Root folder
+                  </button>
+                )}
+                {/* Upgrade #75: clean up watched files when disk is tight. */}
+                {watchedEntries.length > 0 && onCleanupWatched && (
+                  confirmCleanup ? (
+                    <span className="cleanup-confirm">
+                      <button
+                        type="button"
+                        className="link-clear danger-link"
+                        disabled={busy}
+                        onClick={() => {
+                          onCleanupWatched();
+                          setConfirmCleanup(false);
+                        }}
+                      >
+                        <Trash2 size={12} /> Delete {watchedEntries.length} watched file{watchedEntries.length === 1 ? "" : "s"}
+                      </button>
+                      <button
+                        type="button"
+                        className="link-clear"
+                        onClick={() => setConfirmCleanup(false)}
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="link-clear"
+                      onClick={() => setConfirmCleanup(true)}
+                    >
+                      <Trash2 size={12} /> Clean up watched ({watchedEntries.length})
+                    </button>
+                  )
+                )}
+              </div>
+
+              {!groupedLibrary.length ? (
+                <div className="drawer-empty">
+                  {libFilter ? "No matching saved items." : "No saved items yet."}
                 </div>
               ) : (
-                <ul className="queue-items-list">
-                  {filteredLibrary.map((entry) => (
-                    <li key={entry.id} className="q-row status-saved">
-                      <div className="q-row-top">
-                        <span className="q-ep-chit">E{entry.episode}</span>
-                        <div className="q-row-main">
-                          <div className="q-row-title">{entry.title}</div>
-                          <div className="q-row-meta">
-                            <span>
-                              {entry.file.quality
-                                ? `${entry.file.quality}p · ${
-                                    entry.audio === "dub" ? "Dub" : "Sub"
-                                  }`
-                                : "Imported"}{" "}
-                              · {formatBytes(entry.file.bytes)}
-                            </span>
-                          </div>
-                          <div
-                            style={{
-                              marginTop: 4,
-                              fontFamily: "var(--font-mono)",
-                              fontSize: 10,
-                              color: "var(--saved-ink)",
-                              overflowWrap: "anywhere",
-                            }}
+                <div className="library-groups">
+                  {groupedLibrary.map((group) => (
+                    <details
+                      key={group.title}
+                      className="library-group"
+                      open={groupedLibrary.length === 1 || Boolean(libFilter)}
+                    >
+                      <summary>
+                        <span className="library-group-title">{group.title}</span>
+                        <span className="library-group-meta">
+                          {group.entries.length}{" "}
+                          {group.entries.length === 1 ? "file" : "files"} ·{" "}
+                          {formatBytes(group.bytes)}
+                        </span>
+                      </summary>
+                      <div className="library-group-tools">
+                        {(() => {
+                          const nextUnwatched = group.entries.find(
+                            (e) => !e.watched && !e.fileMissing,
+                          );
+                          return nextUnwatched ? (
+                            <button
+                              type="button"
+                              className="link-clear"
+                              onClick={() => onOpenFile(nextUnwatched.id)}
+                              title="Open the next unwatched episode"
+                            >
+                              <Play size={11} /> Play next unwatched
+                            </button>
+                          ) : null;
+                        })()}
+                        {onOpenFolder && group.entries[0]?.file?.path && (
+                          <button
+                            type="button"
+                            className="link-clear"
+                            onClick={() =>
+                              onOpenFolder(group.title)
+                            }
                           >
-                            {entry.file.path}
-                          </div>
-                        </div>
-                        <a
-                          className="icon-act-btn"
-                          href={`/files/${entry.id}`}
-                          aria-label={`Save another copy of episode ${entry.episode}`}
-                          title="Save a copy"
-                        >
-                          <ArrowDownToLine size={14} />
-                        </a>
+                            <FolderOpen size={11} /> Open folder
+                          </button>
+                        )}
+                        {onWritePlaylist && group.entries.length >= 2 && group.entries[0]?.file?.path && (
+                          <button
+                            type="button"
+                            className="link-clear"
+                            onClick={() =>
+                              onWritePlaylist(
+                                group.entries[0].file.path.replace(/[\\/][^\\/]+$/, ""),
+                              )
+                            }
+                            title="Write a .m3u8 playlist for VLC/MPV"
+                          >
+                            <ListPlus size={11} /> Playlist
+                          </button>
+                        )}
                       </div>
-                    </li>
+                      <ul className="queue-items-list">
+                        {group.entries.map((entry) => (
+                          <LibraryRow
+                            key={entry.id}
+                            entry={entry}
+                            busy={busy}
+                            copied={copiedId === entry.id}
+                            onCopyPath={copyPath}
+                            onAction={onAction}
+                            onRevealFile={onRevealFile}
+                            onOpenFile={onOpenFile}
+                            onPreview={setPreviewId}
+                          />
+                        ))}
+                      </ul>
+                    </details>
                   ))}
-                </ul>
+                </div>
               )}
             </>
           )}
         </div>
       </aside>
+
+      {/* Upgrade #77: built-in Firn Theater preview player. */}
+      {previewEntry && (
+        <div
+          className="theater-backdrop"
+          onClick={() => setPreviewId(null)}
+          role="presentation"
+        >
+          <div
+            className="theater-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview ${previewEntry.title}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="theater-head">
+              <div>
+                <strong>{previewEntry.title}</strong>
+                <span className="theater-sub">
+                  {formatQueueChit(previewEntry)} · {formatQueueTrackLabel(previewEntry)} ·{" "}
+                  {formatBytes(previewEntry.file.bytes)}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="icon-act-btn"
+                onClick={() => setPreviewId(null)}
+                aria-label="Close preview"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="theater-stage">
+              <video
+                key={previewEntry.id}
+                controls
+                autoPlay
+                playsInline
+                preload="metadata"
+                src={`/files/${previewEntry.id}/media`}
+              >
+                {previewSubs.map((sub, idx) => (
+                  <track
+                    key={`${sub.filename}-${idx}`}
+                    kind="subtitles"
+                    default={idx === 0}
+                    label={sub.label || sub.lang || `Subtitle ${idx + 1}`}
+                    srcLang={sub.lang || "en"}
+                    src={`/files/sub/${previewEntry.id}/${idx}?inline=1`}
+                  />
+                ))}
+              </video>
+            </div>
+            <div className="theater-foot">
+              <span>
+                <Film size={12} /> Streamed locally with HTTP Range seeking
+                {previewSubs.length > 0 ? ` · ${previewSubs.length} subtitle track${previewSubs.length === 1 ? "" : "s"}` : ""}
+              </span>
+              <button
+                type="button"
+                className="firn-btn-ghost"
+                onClick={() => onOpenFile(previewEntry.id)}
+              >
+                <Play size={13} /> Open in default player
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
+  );
+};
+
+interface LibraryRowProps {
+  entry: DeskSnapshot["history"][number];
+  busy: boolean;
+  copied: boolean;
+  onCopyPath: (id: string, fullPath: string) => void;
+  onAction: (op: QueueActionOp, id?: string, extra?: Record<string, unknown>) => void;
+  onRevealFile: (id: string) => void;
+  onOpenFile: (id: string) => void;
+  onPreview: (id: string) => void;
+}
+
+const LibraryRow: React.FC<LibraryRowProps> = ({
+  entry,
+  busy,
+  copied,
+  onCopyPath,
+  onAction,
+  onRevealFile,
+  onOpenFile,
+  onPreview,
+}) => {
+  const isMissing = Boolean(entry.fileMissing);
+  const subList =
+    entry.file.subtitles && entry.file.subtitles.length > 0
+      ? entry.file.subtitles
+      : entry.file.subtitle
+        ? [entry.file.subtitle]
+        : [];
+
+  // Upgrade #25: show a tidy tail of the path, with the full path in a tooltip.
+  const fullPath = entry.file.path;
+  const tail = fullPath.split(/[\\/]/).slice(-2).join(" / ");
+
+  return (
+    <li
+      className={`q-row status-saved ${isMissing ? "is-missing-file" : ""} ${
+        entry.watched ? "is-watched" : ""
+      }`}
+    >
+      <div className="q-row-top">
+        <span className="q-ep-chit">{formatQueueChit(entry)}</span>
+        <div className="q-row-main">
+          <div className="q-row-title">{entry.title}</div>
+          <div className="q-row-meta">
+            <span>
+              {formatQueueTrackLabel(entry)} · {formatBytes(entry.file.bytes)}
+            </span>
+            {isMissing && (
+              <span className="q-status-tag missing">Moved / Missing</span>
+            )}
+          </div>
+          <div className="q-path-line">
+            <span className="q-path-tail" title={fullPath}>
+              {tail}
+            </span>
+            <button
+              type="button"
+              className="q-path-copy"
+              onClick={() => onCopyPath(entry.id, fullPath)}
+              aria-label={`Copy full path for ${entry.title}`}
+              title={fullPath}
+            >
+              {copied ? <Check size={11} /> : <Copy size={11} />}
+            </button>
+            {/* Upgrade #26: subtitles as compact inline badges. */}
+            {subList.length > 0 && (
+              <span className="q-sub-badges" aria-label="Saved subtitles">
+                {subList.slice(0, 4).map((sub, idx) => (
+                  <span key={`${sub.filename}-${idx}`} className="q-sub-badge" title={sub.filename}>
+                    {sub.lang || sub.filename.split(".").slice(-2, -1)[0] || "sub"}
+                  </span>
+                ))}
+                {subList.length > 4 && (
+                  <span className="q-sub-badge">+{subList.length - 4}</span>
+                )}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="q-row-actions">
+          {isMissing ? (
+            <button
+              type="button"
+              className="icon-act-btn"
+              disabled={busy}
+              onClick={() => onAction("redownload", entry.id)}
+              aria-label={`Re-download ${entry.title}`}
+              title="Re-download missing file"
+            >
+              <RotateCcw size={14} />
+            </button>
+          ) : (
+            <>
+              {/* Upgrade #77: in-app Firn Theater preview. */}
+              <button
+                type="button"
+                className="icon-act-btn"
+                onClick={() => onPreview(entry.id)}
+                aria-label={`Preview ${entry.title}`}
+                title="Preview in Firn Theater"
+              >
+                <Film size={14} />
+              </button>
+              <button
+                type="button"
+                className="icon-act-btn"
+                onClick={() => {
+                  if (!entry.watched) onAction("watched", entry.id, { watched: true });
+                  onOpenFile(entry.id);
+                }}
+                aria-label={`Play ${entry.title}`}
+                title="Open in default player"
+              >
+                <Play size={14} />
+              </button>
+              <button
+                type="button"
+                className="icon-act-btn"
+                onClick={() => onRevealFile(entry.id)}
+                aria-label={`Show ${entry.title} in Explorer`}
+                title="Show in Explorer"
+              >
+                <FolderOpen size={14} />
+              </button>
+              {/* Upgrade #75: watched / unwatched toggle. */}
+              <button
+                type="button"
+                className={`icon-act-btn watched-toggle ${entry.watched ? "is-on" : ""}`}
+                disabled={busy}
+                onClick={() =>
+                  onAction("watched", entry.id, { watched: !entry.watched })
+                }
+                aria-label={
+                  entry.watched
+                    ? `Mark ${entry.title} unwatched`
+                    : `Mark ${entry.title} watched`
+                }
+                aria-pressed={Boolean(entry.watched)}
+                title={entry.watched ? "Watched — click to mark unwatched" : "Mark watched"}
+              >
+                {entry.watched ? <Eye size={14} /> : <EyeOff size={14} />}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </li>
   );
 };

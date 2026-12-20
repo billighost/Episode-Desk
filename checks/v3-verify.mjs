@@ -299,7 +299,7 @@ try {
 
   // 1b. Verify Settings has NO Manual option, never resets during 750ms polling, and saves cleanly!
   await page.getByRole("button", { name: "Settings" }).click();
-  const settingsAside = page.getByRole("complementary", { name: "Settings" });
+  const settingsAside = page.getByRole("dialog", { name: "Settings" });
   await settingsAside.waitFor({ timeout: 5000 });
   assert.ok(!/Manual|Download mode/i.test(await settingsAside.innerText()), "Manual mode option completely removed from Settings");
 
@@ -309,15 +309,15 @@ try {
   await settingsAside.getByRole("button", { name: "Continue" }).click();
   await settingsAside.getByLabel("Episode Desk folder").fill(`"${deskFolder}"`);
 
-  // Wait across multiple 750ms /api/state polls to prove draft choices NEVER snap back!
+  // Wait across multiple 750ms /api/state polls to prove draft choices NEVER snap back
+  // and to let the auto-save debounce (#37) flush the edits!
   await delay(1750);
   assert.match((await settingsAside.getByRole("button", { name: "720p" }).getAttribute("class")) || "", /\bactive\b/, "720p choice survived polling");
   assert.match((await settingsAside.getByRole("button", { name: "English dub" }).getAttribute("class")) || "", /\bactive\b/, "Dub choice survived polling");
   assert.match((await settingsAside.getByRole("button", { name: "Exact only" }).getAttribute("class")) || "", /\bactive\b/, "Exact only survived polling");
   assert.match((await settingsAside.getByRole("button", { name: "Continue" }).getAttribute("class")) || "", /\bactive\b/, "Continue survived polling");
 
-  await settingsAside.getByRole("button", { name: "Save settings" }).click();
-  await delay(200);
+  await delay(600);
   const savedPrefs = (await (await page.request.get(`${appOrigin}/api/state`)).json()).preferences;
   assert.equal(savedPrefs.quality, 720);
   assert.equal(savedPrefs.audio, "dub");
@@ -326,12 +326,12 @@ try {
   assert.equal(savedPrefs.browserMode, "automated");
   assert.equal(savedPrefs.folder, path.normalize(deskFolder));
 
-  // Restore 1080p Subtitled for the download test below
-  await page.getByRole("button", { name: "Settings" }).click();
+  // Restore 1080p Subtitled for the download test below (drawer stays open now)
   await settingsAside.getByRole("button", { name: "1080p" }).click();
   await settingsAside.getByRole("button", { name: "Subtitled" }).click();
   await settingsAside.getByRole("button", { name: "Allow lower" }).click();
-  await settingsAside.getByRole("button", { name: "Save settings" }).click();
+  await delay(600);
+  await page.getByRole("button", { name: "Close panel" }).click();
 
   // 2. Verify Hero Search -> Sticky Navbar Search scroll morph
   await page.evaluate(() => {
@@ -369,18 +369,23 @@ try {
   await rangeBox.fill("1");
   await page.getByRole("button", { name: "Download 1 episode" }).click();
 
-  // Queue drawer opens automatically; wait for Done status
+  // Toast offers "View Queue →"; open the drawer from there and wait for Done.
+  await page.getByRole("button", { name: "View Queue →" }).click();
   await page.locator(".q-row.status-saved").waitFor({ timeout: 30000 });
 
-  // 6. Verify single shared background tab, per-anime subfolder, AND zero leftover file in Documents!
+  // 6. Verify silent background tab discipline (catalogTab + downloadTab), zero native <select>, per-anime subfolder, AND zero leftover file in Documents!
+  assert.equal(await page.locator("select").count(), 0, "Zero native browser <select> elements in UI");
   const workTabs = context
     .pages()
     .filter((p) => !p.isClosed() && p !== page && p.url() !== "about:blank");
-  assert.equal(workTabs.length, 1, "Strictly ONE shared background work tab opened across catalog & download");
+  assert.ok(
+    workTabs.length >= 1 && workTabs.length <= 2,
+    `Expected 1–2 silent background tabs (catalogTab + downloadTab), got ${workTabs.length}`,
+  );
   const seriesSubdir = path.join(deskFolder, "Hunter x Hunter (2011)");
   const savedFiles = await readdir(seriesSubdir);
   assert.equal(savedFiles.length, 1, "Created dedicated Anime Title subfolder with episode");
-  assert.match(savedFiles[0], /^Hunter x Hunter \(2011\) - E1 - 1080p sub\.mp4$/);
+  assert.match(savedFiles[0], /^Hunter x Hunter \(2011\) - Episode 1 \(1080p Sub\)\.mp4$/);
   const docsLeftovers = await readdir(mockDocuments);
   assert.deepEqual(docsLeftovers, [], "Zero leftover downloaded video copies in Documents folder!");
 
@@ -395,6 +400,7 @@ try {
   slowCancelGate = true;
   await rangeBox.fill("2");
   await page.getByRole("button", { name: "Download 1 episode" }).click();
+  await page.getByRole("button", { name: "View Queue →" }).click();
   await page.getByRole("button", { name: "Resume" }).click();
   await page.getByRole("button", { name: "Cancel episode 2" }).waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: "Cancel episode 2" }).click();

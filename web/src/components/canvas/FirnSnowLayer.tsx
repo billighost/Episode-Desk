@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 
 interface SnowGrainParticle {
   x: number;
@@ -9,28 +9,16 @@ interface SnowGrainParticle {
   alpha: number;
 }
 
+/**
+ * Upgrade #10: the grain is a static SVG feTurbulence tile, not a 160×160
+ * ImageData buffer built with 102,400 Math.random() calls on every load. It is
+ * a string constant the browser caches and rasterises once.
+ */
+const GRAIN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="180" height="180" filter="url(%23g)" opacity="0.55"/></svg>`;
+const GRAIN_URL = `url("data:image/svg+xml;charset=utf-8,${GRAIN_SVG}")`;
+
 export const FirnSnowLayer: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [grainUrl, setGrainUrl] = useState<string>("");
-
-  useEffect(() => {
-    const offscreen = document.createElement("canvas");
-    offscreen.width = 160;
-    offscreen.height = 160;
-    const gctx = offscreen.getContext("2d");
-    if (gctx) {
-      const img = gctx.createImageData(160, 160);
-      for (let i = 0; i < img.data.length; i += 4) {
-        const val = (Math.random() * 255) | 0;
-        img.data[i] = val;
-        img.data[i + 1] = val;
-        img.data[i + 2] = val;
-        img.data[i + 3] = 255;
-      }
-      gctx.putImageData(img, 0, 0);
-      setGrainUrl(offscreen.toDataURL("image/png"));
-    }
-  }, []);
 
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -44,6 +32,9 @@ export const FirnSnowLayer: React.FC = () => {
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
     let frameId = 0;
+    // Upgrade #9: the animation sleeps while the tab is in the background, so
+    // a backgrounded desk costs no frames at all.
+    let running = document.visibilityState !== "hidden";
 
     const particles: SnowGrainParticle[] = Array.from({ length: 64 }, () => ({
       x: Math.random() * width,
@@ -81,23 +72,40 @@ export const FirnSnowLayer: React.FC = () => {
       frameId = window.requestAnimationFrame(tick);
     }
 
-    window.addEventListener("resize", onResize, { passive: true });
-    frameId = window.requestAnimationFrame(tick);
-    return () => {
+    function start() {
+      if (running) return;
+      running = true;
+      frameId = window.requestAnimationFrame(tick);
+    }
+
+    function stop() {
+      running = false;
       window.cancelAnimationFrame(frameId);
+    }
+
+    function onVisibility() {
+      if (document.visibilityState === "hidden") stop();
+      else start();
+    }
+
+    window.addEventListener("resize", onResize, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+    if (running) frameId = window.requestAnimationFrame(tick);
+
+    return () => {
+      stop();
       window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
   return (
     <>
-      {grainUrl && (
-        <div
-          className="firn-grain-layer"
-          style={{ backgroundImage: `url(${grainUrl})` }}
-          aria-hidden="true"
-        />
-      )}
+      <div
+        className="firn-grain-layer"
+        style={{ backgroundImage: GRAIN_URL }}
+        aria-hidden="true"
+      />
       <canvas ref={canvasRef} className="firn-saltation-canvas" aria-hidden="true" />
     </>
   );
