@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -57,7 +57,9 @@ interface MovieSeriesPageProps {
 
 const BASE_QUALITIES: VideoQuality[] = [1080, 720, 480, 360];
 
-export const MovieSeriesPage: React.FC<MovieSeriesPageProps> = ({
+const seasonMetaCache = new Map<string, { at: number; data: MovieSeriesDetail }>();
+
+const MovieSeriesPageInner: React.FC<MovieSeriesPageProps> = ({
   item,
   loading,
   issue,
@@ -78,6 +80,10 @@ export const MovieSeriesPage: React.FC<MovieSeriesPageProps> = ({
   const [rangeInput, setRangeInput] = useState<string>("");
   const [selectedSet, setSelectedSet] = useState<Set<number>>(new Set());
   const [lastClickedEp, setLastClickedEp] = useState<number | null>(null);
+  const selectedRef = useRef<Set<number>>(selectedSet);
+  selectedRef.current = selectedSet;
+  const lastClickedRef = useRef<number | null>(lastClickedEp);
+  lastClickedRef.current = lastClickedEp;
   const [quality, setQuality] = useState<VideoQuality>(preferences.quality);
   const [fallback, setFallback] = useState<boolean>(preferences.fallback);
   const [selectedSubLangs, setSelectedSubLangs] = useState<string[]>([]);
@@ -92,8 +98,7 @@ export const MovieSeriesPage: React.FC<MovieSeriesPageProps> = ({
   // Upgrade #58: actionable hint when submitting with nothing selected.
   const [submitHint, setSubmitHint] = useState<string>("");
   const optionsRef = useRef<HTMLDivElement | null>(null);
-  // Upgrade #6: per-season metadata refresh (qualities/subtitles can differ).
-  const [seasonRefreshTick, setSeasonRefreshTick] = useState(0);
+  // Upgrade #6: per-season metadata (qualities/subtitles can differ).
   const [seasonMeta, setSeasonMeta] = useState<MovieSeriesDetail | null>(null);
 
   useEffect(() => {
@@ -140,6 +145,22 @@ export const MovieSeriesPage: React.FC<MovieSeriesPageProps> = ({
   const effectiveItem =
     seasonMeta && item && seasonMeta.session === item.session ? seasonMeta : item;
 
+  // A new `item` object means the parent refreshed or switched the title; drop
+  // any cached season metadata for it so the next season switch is fresh.
+  const prevItemRef = useRef<MovieSeriesDetail | null>(null);
+  useEffect(() => {
+    if (prevItemRef.current && prevItemRef.current !== item) {
+      const session = prevItemRef.current.session;
+      if (session) {
+        for (const key of [...seasonMetaCache.keys()]) {
+          if (key.startsWith(`${session}|`)) seasonMetaCache.delete(key);
+        }
+      }
+      setSeasonMeta(null);
+    }
+    prevItemRef.current = item;
+  }, [item]);
+
   useEffect(() => {
     if (!item || item.isMovie || !item.session) return;
     if (selectedSeason === (item.activeSeason || item.seasons[0]?.season || 1)) {
@@ -147,6 +168,14 @@ export const MovieSeriesPage: React.FC<MovieSeriesPageProps> = ({
       return;
     }
     let cancelled = false;
+    const cacheKey = `${item.session}|${selectedSeason}`;
+    {
+      const cached = seasonMetaCache.get(cacheKey);
+      if (cached && Date.now() - cached.at < 120_000) {
+        setSeasonMeta(cached.data);
+        return;
+      }
+    }
     const controller = new AbortController();
     const params = new URLSearchParams({
       session: item.session,
@@ -159,14 +188,21 @@ export const MovieSeriesPage: React.FC<MovieSeriesPageProps> = ({
     })
       .then(async (res) => (res.ok ? ((await res.json()) as MovieSeriesDetail) : null))
       .then((data) => {
-        if (!cancelled && data) setSeasonMeta(data);
+        if (!cancelled && data) {
+          seasonMetaCache.set(cacheKey, { at: Date.now(), data });
+          if (seasonMetaCache.size > 24) {
+            const oldest = seasonMetaCache.keys().next().value;
+            if (oldest !== undefined && oldest !== cacheKey) seasonMetaCache.delete(oldest);
+          }
+          setSeasonMeta(data);
+        }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
       controller.abort();
     };
-  }, [item, selectedSeason, seasonRefreshTick]);
+  }, [item, selectedSeason]);
 
   const qualityByRes = useMemo(() => {
     const map = new Map<number, MovieQualityOption>();
@@ -320,9 +356,12 @@ export const MovieSeriesPage: React.FC<MovieSeriesPageProps> = ({
 
   const handleSeasonChange = (nextSeason: number) => {
     setSelectedSeason(nextSeason);
-    setSelectedSet(new Set());
+    const empty = new Set<number>();
+    selectedRef.current = empty;
+    setSelectedSet(empty);
     setRangeInput("");
     setLastClickedEp(null);
+    lastClickedRef.current = null;
     setSubmitHint("");
   };
 
@@ -333,17 +372,20 @@ export const MovieSeriesPage: React.FC<MovieSeriesPageProps> = ({
       availableNumbers.size ? availableNumbers : undefined,
     );
     if (!res.error) {
+      selectedRef.current = res.set;
       setSelectedSet(res.set);
     }
   };
 
-  const handleToggleEpisode = (epNum: number, shiftKey: boolean) => {
-    if (seasonEpisodes.some((ep) => ep.number === epNum && ep.unaired)) return;
-    setSelectedSet((prev) => {
+  const handleToggleEpisode = useCallback(
+    (epNum: number, shiftKey: boolean) => {
+      if (seasonEpisodes.some((ep) => ep.number === epNum && ep.unaired)) return;
+      const prev = selectedRef.current;
       const next = new Set(prev);
-      if (shiftKey && lastClickedEp !== null) {
-        const low = Math.min(lastClickedEp, epNum);
-        const high = Math.max(lastClickedEp, epNum);
+      const last = lastClickedRef.current;
+      if (shiftKey && last !== null) {
+        const low = Math.min(last, epNum);
+        const high = Math.max(last, epNum);
         for (let n = low; n <= high; n++) {
           if (!availableNumbers.size || availableNumbers.has(n)) {
             next.add(n);
@@ -354,32 +396,36 @@ export const MovieSeriesPage: React.FC<MovieSeriesPageProps> = ({
       } else {
         next.add(epNum);
       }
+      selectedRef.current = next;
+      lastClickedRef.current = epNum;
+      setSelectedSet(next);
+      setLastClickedEp(epNum);
       setRangeInput(serializeEpisodeSet(next));
-      return next;
-    });
-    setLastClickedEp(epNum);
-  };
+    },
+    [availableNumbers, seasonEpisodes],
+  );
 
-  const handleDragPaint = (epNum: number, mode: "add" | "remove") => {
-    setSelectedSet((prev) => {
-      if (
-        (mode === "add" && prev.has(epNum)) ||
-        (mode === "remove" && !prev.has(epNum))
-      ) {
-        return prev;
-      }
-      const next = new Set(prev);
-      if (mode === "add") next.add(epNum);
-      else next.delete(epNum);
-      setRangeInput(serializeEpisodeSet(next));
-      return next;
-    });
-  };
+  const handleDragPaint = useCallback((epNum: number, mode: "add" | "remove") => {
+    const prev = selectedRef.current;
+    if (
+      (mode === "add" && prev.has(epNum)) ||
+      (mode === "remove" && !prev.has(epNum))
+    ) {
+      return;
+    }
+    const next = new Set(prev);
+    if (mode === "add") next.add(epNum);
+    else next.delete(epNum);
+    selectedRef.current = next;
+    setSelectedSet(next);
+    setRangeInput(serializeEpisodeSet(next));
+  }, []);
 
   const selectAll = () => {
     const all = new Set(
       seasonEpisodes.filter((e) => !e.unaired).map((e) => e.number),
     );
+    selectedRef.current = all;
     setSelectedSet(all);
     setRangeInput(serializeEpisodeSet(all));
   };
@@ -390,14 +436,17 @@ export const MovieSeriesPage: React.FC<MovieSeriesPageProps> = ({
         .filter((e) => !e.unaired && !savedSet.has(e.number))
         .map((e) => e.number),
     );
+    selectedRef.current = unsaved;
     setSelectedSet(unsaved);
     setRangeInput(serializeEpisodeSet(unsaved));
   };
 
   const clearSelection = () => {
+    selectedRef.current = new Set();
     setSelectedSet(new Set());
     setRangeInput("");
     setLastClickedEp(null);
+    lastClickedRef.current = null;
   };
 
   const selectedCount = item?.isMovie ? 1 : selectedSet.size;
@@ -1056,3 +1105,5 @@ const SeasonTabs: React.FC<{
     </div>
   );
 };
+
+export const MovieSeriesPage = React.memo(MovieSeriesPageInner);

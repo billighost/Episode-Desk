@@ -9,7 +9,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { mkdir, rename, statfs, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, stat, statfs, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -372,6 +372,15 @@ export function createQueue({
     if (cached && now - cached.at < 1500) return cached.exists;
     const exists = existsSync(targetPath);
     fileExistsCache.set(targetPath, { at: now, exists });
+    if (fileExistsCache.size > 4000) {
+      for (const [k, v] of fileExistsCache) {
+        if (now - v.at > 30000) fileExistsCache.delete(k);
+      }
+      if (fileExistsCache.size > 4000) {
+        const oldest = fileExistsCache.keys().next().value;
+        if (oldest) fileExistsCache.delete(oldest);
+      }
+    }
     return exists;
   }
 
@@ -415,6 +424,7 @@ export function createQueue({
   // renameSync stalled the event loop on every progress tick; this batches to
   // at most one write per 160ms and never blocks request handling.
   let persistTimer = null;
+  let scanExistingInFlight = null;
   let persistDirty = false;
   let persistInFlight = null;
 
@@ -1308,78 +1318,115 @@ export function createQueue({
     snapshot,
     add,
     action,
-    // Upgrade #65: import pre-existing files from the library folder so shows
-    // downloaded outside this session still appear as Saved.
-    scanExistingFolder() {
-      const root = state.preferences.folder;
-      if (!root || !existsSync(root)) {
-        throw Error("The library folder does not exist yet.");
-      }
-      const known = new Set(
-        [...state.library, ...state.items]
-          .map((e) => e.file?.path)
-          .filter(Boolean)
-          .map((p) => path.resolve(p)),
+    // Cheap accessors for hot paths (e.g. the LAN theater asks for prefs on
+    // every request) — no history scan, no file-existence checks.
+    currentPreferences: () => state.preferences,
+    libraryFolder: () => state.preferences.folder,
+    recordById(id) {
+      if (!id || typeof id !== "string") return null;
+      return (
+        state.library.find((entry) => entry.id === id) ||
+        state.items.find((entry) => entry.id === id && entry.file?.path) ||
+        null
       );
-      const imported = [];
-      const walk = (dir, depth) => {
-        if (depth > 3) return;
-        let entries;
-        try {
-          entries = readdirSync(dir, { withFileTypes: true });
-        } catch {
-          return;
+    },
+    // Upgrade #65: import pre-existing files from the library folder so shows
+    // downloaded outside this session still appear as Saved. Async so a big
+    // library never blocks SSE, downloads or media streaming. Concurrent calls
+    // share one in-flight scan so the same file is never imported twice.
+    scanExistingFolder() {
+      if (scanExistingInFlight) return scanExistingInFlight;
+      const task = (async () => {
+        const root = state.preferences.folder;
+        if (!root || !existsSync(root)) {
+          throw Error("The library folder does not exist yet.");
         }
-        for (const ent of entries) {
-          if (ent.name.startsWith(".")) continue;
-          const full = path.join(dir, ent.name);
-          if (ent.isDirectory()) {
-            walk(full, depth + 1);
-            continue;
-          }
-          if (!MEDIA_EXT.test(ent.name)) continue;
-          const resolved = path.resolve(full);
-          if (known.has(resolved)) continue;
-          // <Title>/<file> or <Title>/Season N/<file>
-          const rel = path.relative(root, full).split(path.sep);
-          if (rel.length < 2) continue; // only organized library files
-          const seasonIdx = rel.findIndex((part) => /^Season \d+$/i.test(part));
-          const title = rel[0];
-          const season = seasonIdx >= 0 ? Number(rel[seasonIdx].split(" ")[1]) : 0;
-          const epMatch = /(?:Episode |E|S\d+E)(\d{1,4})/i.exec(ent.name);
-          const episode = epMatch ? Number(epMatch[1]) : 0;
-          let info;
+        const known = new Set(
+          [...state.library, ...state.items]
+            .map((e) => e.file?.path)
+            .filter(Boolean)
+            .map((p) => path.resolve(p)),
+        );
+        const imported = [];
+        const stack = [{ dir: root, depth: 0 }];
+        while (stack.length) {
+          const { dir, depth } = stack.pop();
+          if (depth > 3) continue;
+          let entries;
           try {
-            info = statSync(full);
+            entries = await readdir(dir, { withFileTypes: true });
           } catch {
             continue;
           }
-          const entry = {
-            id: randomUUID(),
-            provider: /season/i.test(ent.name) || season > 0 ? "movies" : "anime",
-            title,
-            episode,
-            ...(season > 0 ? { season } : {}),
-            quality: Number((/\d{3,4}p/.exec(ent.name) || [1080])[0].replace("p", "")),
-            audio: /dub/i.test(ent.name) ? "dub" : "sub",
-            poster: null,
-            catalogueUrl: null,
-            file: {
-              path: full,
-              filename: ent.name,
-              bytes: info.size,
-            },
-            ended: info.mtimeMs,
-            scanned: true,
-          };
-          state.library.push(entry);
-          known.add(resolved);
-          imported.push(entry);
+          const subdirs = [];
+          const fileJobs = [];
+          for (const ent of entries) {
+            if (ent.name.startsWith(".")) continue;
+            const full = path.join(dir, ent.name);
+            if (ent.isDirectory()) {
+              subdirs.push({ dir: full, depth: depth + 1 });
+              continue;
+            }
+            if (!ent.isFile() || !MEDIA_EXT.test(ent.name)) continue;
+            const resolved = path.resolve(full);
+            if (known.has(resolved)) continue;
+            // <Title>/<file> or <Title>/Season N/<file>
+            const rel = path.relative(root, full).split(path.sep);
+            if (rel.length < 2) continue; // only organized library files
+            known.add(resolved);
+            fileJobs.push({ full, ent, rel });
+          }
+          const infos = await Promise.all(
+            fileJobs.map((job) => stat(job.full).catch(() => null)),
+          );
+          for (let i = 0; i < fileJobs.length; i += 1) {
+            const info = infos[i];
+            if (!info || !info.isFile()) continue;
+            const { full, ent, rel } = fileJobs[i];
+            // Re-check against the live state after awaits: a download may have
+            // recorded the same path while this scan was suspended.
+            const resolvedFull = path.resolve(full);
+            if (
+              state.library.some((e) => e.file?.path && path.resolve(e.file.path) === resolvedFull) ||
+              state.items.some((e) => e.file?.path && path.resolve(e.file.path) === resolvedFull)
+            ) {
+              continue;
+            }
+            const seasonIdx = rel.findIndex((part) => /^Season \d+$/i.test(part));
+            const title = rel[0];
+            const season = seasonIdx >= 0 ? Number(rel[seasonIdx].split(" ")[1]) : 0;
+            const epMatch = /(?:Episode |E|S\d+E)(\d{1,4})/i.exec(ent.name);
+            const episode = epMatch ? Number(epMatch[1]) : 0;
+            const entry = {
+              id: randomUUID(),
+              provider: /season/i.test(ent.name) || season > 0 ? "movies" : "anime",
+              title,
+              episode,
+              ...(season > 0 ? { season } : {}),
+              quality: Number((/\d{3,4}p/.exec(ent.name) || [1080])[0].replace("p", "")),
+              audio: /dub/i.test(ent.name) ? "dub" : "sub",
+              poster: null,
+              catalogueUrl: null,
+              file: {
+                path: full,
+                filename: ent.name,
+                bytes: info.size,
+              },
+              ended: info.mtimeMs,
+              scanned: true,
+            };
+            state.library.push(entry);
+            imported.push(entry);
+          }
+          for (let i = subdirs.length - 1; i >= 0; i -= 1) stack.push(subdirs[i]);
         }
-      };
-      walk(root, 0);
-      if (imported.length) persist();
-      return { imported: imported.length };
+        if (imported.length) persist();
+        return { imported: imported.length };
+      })().finally(() => {
+        scanExistingInFlight = null;
+      });
+      scanExistingInFlight = task;
+      return task;
     },
     // Upgrade #68: one-click resume after the app closed mid-batch.
     resumeInterrupted() {
@@ -1420,6 +1467,7 @@ export function createQueue({
     preferences(values) {
       state.preferences = getPrefs({ ...state.preferences, ...values });
       persist();
+      return state.preferences;
     },
     async stop() {
       stopping = true;

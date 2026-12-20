@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -45,7 +45,7 @@ interface SeriesPageProps {
 
 const QUALITIES: VideoQuality[] = [1080, 720, 480, 360];
 
-export const SeriesPage: React.FC<SeriesPageProps> = ({
+const SeriesPageInner: React.FC<SeriesPageProps> = ({
   series,
   loading,
   issue,
@@ -64,6 +64,12 @@ export const SeriesPage: React.FC<SeriesPageProps> = ({
   const [rangeInput, setRangeInput] = useState<string>("");
   const [selectedSet, setSelectedSet] = useState<Set<number>>(new Set());
   const [lastClickedEp, setLastClickedEp] = useState<number | null>(null);
+  // Refs mirror selection state so memoized episode tiles can receive stable
+  // callbacks that still read the latest selection.
+  const selectedRef = useRef<Set<number>>(selectedSet);
+  selectedRef.current = selectedSet;
+  const lastClickedRef = useRef<number | null>(lastClickedEp);
+  lastClickedRef.current = lastClickedEp;
   const [quality, setQuality] = useState<VideoQuality>(preferences.quality);
   const [audio, setAudio] = useState<AudioTrack>(preferences.audio);
   const [fallback, setFallback] = useState<boolean>(preferences.fallback);
@@ -196,16 +202,19 @@ export const SeriesPage: React.FC<SeriesPageProps> = ({
       availableNumbers.size ? availableNumbers : undefined,
     );
     if (!res.error) {
+      selectedRef.current = res.set;
       setSelectedSet(res.set);
     }
   };
 
-  const handleToggleEpisode = (epNum: number, shiftKey: boolean) => {
-    setSelectedSet((prev) => {
+  const handleToggleEpisode = useCallback(
+    (epNum: number, shiftKey: boolean) => {
+      const prev = selectedRef.current;
       const next = new Set(prev);
-      if (shiftKey && lastClickedEp !== null) {
-        const low = Math.min(lastClickedEp, epNum);
-        const high = Math.max(lastClickedEp, epNum);
+      const last = lastClickedRef.current;
+      if (shiftKey && last !== null) {
+        const low = Math.min(last, epNum);
+        const high = Math.max(last, epNum);
         for (let n = low; n <= high; n++) {
           if (!availableNumbers.size || availableNumbers.has(n)) {
             next.add(n);
@@ -216,33 +225,37 @@ export const SeriesPage: React.FC<SeriesPageProps> = ({
       } else {
         next.add(epNum);
       }
+      selectedRef.current = next;
+      lastClickedRef.current = epNum;
+      setSelectedSet(next);
+      setLastClickedEp(epNum);
       setRangeInput(serializeEpisodeSet(next));
-      return next;
-    });
-    setLastClickedEp(epNum);
-  };
+    },
+    [availableNumbers],
+  );
 
-  const handleDragPaint = (epNum: number, mode: "add" | "remove") => {
-    setSelectedSet((prev) => {
-      if (
-        (mode === "add" && prev.has(epNum)) ||
-        (mode === "remove" && !prev.has(epNum))
-      ) {
-        return prev;
-      }
-      const next = new Set(prev);
-      if (mode === "add") next.add(epNum);
-      else next.delete(epNum);
-      setRangeInput(serializeEpisodeSet(next));
-      return next;
-    });
-  };
+  const handleDragPaint = useCallback((epNum: number, mode: "add" | "remove") => {
+    const prev = selectedRef.current;
+    if (
+      (mode === "add" && prev.has(epNum)) ||
+      (mode === "remove" && !prev.has(epNum))
+    ) {
+      return;
+    }
+    const next = new Set(prev);
+    if (mode === "add") next.add(epNum);
+    else next.delete(epNum);
+    selectedRef.current = next;
+    setSelectedSet(next);
+    setRangeInput(serializeEpisodeSet(next));
+  }, []);
 
   const selectAll = () => {
     if (!series) return;
     const all = new Set(
       series.episodes.filter((e) => !e.unaired).map((e) => e.number),
     );
+    selectedRef.current = all;
     setSelectedSet(all);
     setRangeInput(serializeEpisodeSet(all));
   };
@@ -254,14 +267,17 @@ export const SeriesPage: React.FC<SeriesPageProps> = ({
         .filter((e) => !e.unaired && !savedSet.has(e.number))
         .map((e) => e.number),
     );
+    selectedRef.current = unsaved;
     setSelectedSet(unsaved);
     setRangeInput(serializeEpisodeSet(unsaved));
   };
 
   const clearSelection = () => {
+    selectedRef.current = new Set();
     setSelectedSet(new Set());
     setRangeInput("");
     setLastClickedEp(null);
+    lastClickedRef.current = null;
   };
 
   const selectedCount = selectedSet.size;
@@ -707,3 +723,5 @@ export const SeriesPage: React.FC<SeriesPageProps> = ({
     </div>
   );
 };
+
+export const SeriesPage = React.memo(SeriesPageInner);

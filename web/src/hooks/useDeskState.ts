@@ -61,6 +61,20 @@ export function useDeskState() {
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const revRef = useRef<number>(0);
   const toastTimerRef = useRef<number | undefined>(undefined);
+  // Coalesced progress patches (SSE ~200ms stream) live in refs so any full
+  // snapshot application — SSE, refresh, or a POST action response — can drop
+  // stale in-flight patches instead of letting them overwrite newer state.
+  const pendingProgressRef = useRef<Map<string, ProgressEventPayload>>(new Map());
+  const progressTimerRef = useRef<number | undefined>(undefined);
+  const progressEpochRef = useRef<number>(0);
+  const clearPendingProgress = useCallback(() => {
+    progressEpochRef.current += 1;
+    pendingProgressRef.current.clear();
+    if (progressTimerRef.current != null) {
+      window.clearTimeout(progressTimerRef.current);
+      progressTimerRef.current = undefined;
+    }
+  }, []);
 
   const notify = useCallback(
     (
@@ -111,13 +125,14 @@ export function useDeskState() {
       if (!res.ok) throw Error("Offline");
       const data = (await res.json()) as DeskSnapshot;
       if (revRef.current === ticket) {
+        clearPendingProgress();
         setSnapshot((prev) => mergeTheater(data, prev));
         setOnline(true);
       }
     } catch {
       setOnline(false);
     }
-  }, []);
+  }, [clearPendingProgress]);
 
   // Upgrade #15: on-demand refresh (drawer open, reconnect). Uses the POST
   // refresh route so the client never needs a background poll while SSE is up.
@@ -130,12 +145,13 @@ export function useDeskState() {
       });
       if (!res.ok) throw Error("Offline");
       const data = (await res.json()) as DeskSnapshot;
+      clearPendingProgress();
       setSnapshot((prev) => mergeTheater(data, prev));
       setOnline(true);
     } catch {
       setOnline(false);
     }
-  }, []);
+  }, [clearPendingProgress]);
 
   // Upgrade #3 + #15: Real-time SSE event stream (/api/events). No polling
   // interval runs while SSE is healthy — refreshes happen on reconnect and
@@ -147,6 +163,49 @@ export function useDeskState() {
     let reconnectTimer: number | undefined;
     let fallbackInterval: number | undefined;
     let hadError = false;
+    // Coalesce the ~200ms progress stream so bursts (multiple lanes, chunk
+    // events) collapse into at most one React update per 220ms window.
+    const pendingProgress = pendingProgressRef.current;
+
+    const applyProgressPatches = (patches: Map<string, ProgressEventPayload>) => {
+      if (!patches.size) return;
+      const epoch = progressEpochRef.current;
+      const snapshotPatches = new Map(patches);
+      patches.clear();
+      setSnapshot((prev) => {
+        if (!prev || epoch !== progressEpochRef.current) return prev;
+        let changed = false;
+        const nextItems = prev.items.map((item) => {
+          const patch = snapshotPatches.get(item.id);
+          if (!patch) return item;
+          changed = true;
+          return {
+            ...item,
+            stage: patch.stage,
+            detail: patch.detail,
+            status: patch.status,
+            progress: patch.progress,
+            retryCount: patch.retryCount ?? item.retryCount,
+          };
+        });
+        return changed ? { ...prev, items: nextItems } : prev;
+      });
+      setOnline(true);
+    };
+
+    const flushProgress = () => {
+      progressTimerRef.current = undefined;
+      applyProgressPatches(pendingProgress);
+    };
+
+    const dropProgress = () => {
+      progressEpochRef.current += 1;
+      pendingProgress.clear();
+      if (progressTimerRef.current != null) {
+        window.clearTimeout(progressTimerRef.current);
+        progressTimerRef.current = undefined;
+      }
+    };
 
     function connectSse() {
       if (!alive || typeof EventSource === "undefined") return;
@@ -157,6 +216,12 @@ export function useDeskState() {
       es.addEventListener("snapshot", (ev) => {
         if (!alive) return;
         try {
+          progressEpochRef.current += 1;
+          pendingProgress.clear();
+          if (progressTimerRef.current != null) {
+            window.clearTimeout(progressTimerRef.current);
+            progressTimerRef.current = undefined;
+          }
           const data = JSON.parse((ev as MessageEvent).data) as DeskSnapshot;
           setSnapshot((prev) => ({
             ...data,
@@ -174,24 +239,13 @@ export function useDeskState() {
           const patch = JSON.parse(
             (ev as MessageEvent).data,
           ) as ProgressEventPayload;
-          setSnapshot((prev) => {
-            if (!prev) return prev;
-            let changed = false;
-            const nextItems = prev.items.map((item) => {
-              if (item.id !== patch.id) return item;
-              changed = true;
-              return {
-                ...item,
-                stage: patch.stage,
-                detail: patch.detail,
-                status: patch.status,
-                progress: patch.progress,
-                retryCount: patch.retryCount ?? item.retryCount,
-              };
-            });
-            return changed ? { ...prev, items: nextItems } : prev;
-          });
-          setOnline(true);
+          pendingProgress.set(patch.id, patch);
+          // Lead with an immediate update for the first event, then batch the
+          // rest of the burst behind a short timer.
+          if (progressTimerRef.current == null) {
+            applyProgressPatches(pendingProgress);
+            progressTimerRef.current = window.setTimeout(flushProgress, 220);
+          }
         } catch {}
       });
 
@@ -220,6 +274,7 @@ export function useDeskState() {
       es.onerror = () => {
         es.close();
         hadError = true;
+        dropProgress();
         if (alive) {
           window.clearTimeout(reconnectTimer);
           reconnectTimer = window.setTimeout(connectSse, 2000);
@@ -241,9 +296,10 @@ export function useDeskState() {
       alive = false;
       source?.close();
       window.clearTimeout(reconnectTimer);
+      dropProgress();
       window.clearInterval(fallbackInterval);
     };
-  }, [notify, refreshNow, refreshState]);
+  }, [clearPendingProgress, notify, refreshNow, refreshState]);
 
   const postJson = useCallback(
     async <T extends DeskSnapshot>(
@@ -263,6 +319,7 @@ export function useDeskState() {
           throw Error(data.error || "Request could not be completed.");
         }
         revRef.current += 1;
+        clearPendingProgress();
         setSnapshot((prev) => mergeTheater(data, prev));
         setOnline(true);
         return data;
@@ -274,7 +331,7 @@ export function useDeskState() {
         setBusy(false);
       }
     },
-    [notify],
+    [clearPendingProgress, notify],
   );
 
   const addEpisodes = useCallback(

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Copy,
@@ -46,7 +46,7 @@ type QueueFilter = "all" | "active" | "waiting" | "done" | "stopped";
 
 const TABS = ["queue", "library"] as const;
 
-export const QueueDrawer: React.FC<QueueDrawerProps> = ({
+const QueueDrawerInner: React.FC<QueueDrawerProps> = ({
   open,
   snapshot,
   busy,
@@ -87,36 +87,57 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
   const interrupted = snapshot?.interruptedCount || 0;
   const staging = snapshot?.staging || [];
 
-  const { ordered, pending, activeCount, doneCount, stoppedCount } = useMemo(() => {
+  const EMPTY_INDEX = useMemo(() => new Map<string, number>(), []);
+  const { ordered, pending, pendingIndexById, activeCount, doneCount, stoppedCount } = useMemo(() => {
+    // The drawer is closed most of the time; skip all list work while hidden.
+    if (!open) {
+      return {
+        ordered: [],
+        pending: [],
+        pendingIndexById: EMPTY_INDEX,
+        activeCount: 0,
+        doneCount: 0,
+        stoppedCount: 0,
+      };
+    }
     const activeList = items.filter((i) => isActiveJob(i.status));
     const pendingList = items.filter((i) => i.status === "queued");
     const rest = items
       .filter((i) => !isActiveJob(i.status) && i.status !== "queued")
       .sort((a, b) => (b.ended || 0) - (a.ended || 0));
+    const indexById = new Map<string, number>();
+    pendingList.forEach((p, i) => indexById.set(p.id, i));
 
     return {
       ordered: [...activeList, ...pendingList, ...rest],
       pending: pendingList,
+      pendingIndexById: indexById,
       activeCount: activeList.length,
       doneCount: items.filter((i) => i.status === "saved").length,
       stoppedCount: items.filter(
         (i) => i.status === "cancelled" || i.status === "error",
       ).length,
     };
-  }, [items]);
+  }, [EMPTY_INDEX, items, open]);
 
   // Upgrade #28: the four metric cells are now filters.
   const visibleItems = useMemo(() => {
+    if (!open) return [];
     if (filter === "all") return ordered;
     if (filter === "active") return ordered.filter((i) => isActiveJob(i.status));
     if (filter === "waiting") return ordered.filter((i) => i.status === "queued");
     if (filter === "done") return ordered.filter((i) => i.status === "saved");
     return ordered.filter((i) => i.status === "cancelled" || i.status === "error");
-  }, [filter, ordered]);
+  }, [filter, open, ordered]);
+
+  // Keep typing in the library filter responsive; the (possibly large) list
+  // re-groups on a deferred value.
+  const deferredLibFilter = useDeferredValue(libFilter);
 
   // Upgrade #76: group the saved list by show instead of one flat run.
   const groupedLibrary = useMemo(() => {
-    const q = libFilter.trim().toLowerCase();
+    if (!open) return [];
+    const q = deferredLibFilter.trim().toLowerCase();
     const filtered = !q
       ? library
       : library.filter((entry) => {
@@ -141,12 +162,12 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
       entries: entries.sort((a, b) => (a.season || 0) - (b.season || 0) || a.episode - b.episode),
       bytes: entries.reduce((sum, e) => sum + (e.file.bytes || 0), 0),
     }));
-  }, [libFilter, library]);
+  }, [deferredLibFilter, library, open]);
 
   // Upgrade #75: watched tracking helpers.
   const watchedEntries = useMemo(
-    () => library.filter((e) => e.watched && !e.fileMissing),
-    [library],
+    () => (open ? library.filter((e) => e.watched && !e.fileMissing) : []),
+    [library, open],
   );
   const previewEntry = useMemo(
     () => (previewId ? library.find((e) => e.id === previewId) || null : null),
@@ -160,6 +181,49 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
         ? [previewEntry.file.subtitle]
         : [];
   }, [previewEntry]);
+
+  // Stable row callbacks so memoized rows only re-render when their own data
+  // (progress, drag state, watched flag) actually changes.
+  const dragIdRef = useRef<string | null>(dragId);
+  dragIdRef.current = dragId;
+  const onActionRef = useRef(onAction);
+  onActionRef.current = onAction;
+  const handleDragStart = useCallback((id: string) => setDragId(id), []);
+  const handleRowDragOver = useCallback((id: string, side: "top" | "bottom") => {
+    setDragOver((prev) =>
+      prev?.id === id && prev.side === side ? prev : { id, side },
+    );
+  }, []);
+  const handleDragEnd = useCallback(() => {
+    setDragId(null);
+    setDragOver(null);
+  }, []);
+  const handleDropOn = useCallback((targetId: string, side: "top" | "bottom") => {
+    const dragged = dragIdRef.current;
+    if (dragged && dragged !== targetId) {
+      onActionRef.current("reorder", dragged, {
+        beforeId: targetId,
+        after: side === "bottom",
+      });
+    }
+    setDragId(null);
+    setDragOver(null);
+  }, []);
+  const handleRowAction = useCallback(
+    (op: QueueActionOp, id?: string, extra?: Record<string, unknown>) => {
+      onActionRef.current(op, id, extra);
+    },
+    [],
+  );
+  const copyPath = useCallback(async (id: string, fullPath: string) => {
+    try {
+      await navigator.clipboard.writeText(fullPath);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1400);
+    } catch {
+      /* clipboard may be blocked; the path is still visible in the tooltip */
+    }
+  }, []);
 
   // Upgrade #77: close the preview on Escape.
   useEffect(() => {
@@ -177,16 +241,6 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
   if (!open) return null;
 
   const hasClearable = doneCount + stoppedCount > 0;
-
-  const copyPath = async (id: string, fullPath: string) => {
-    try {
-      await navigator.clipboard.writeText(fullPath);
-      setCopiedId(id);
-      window.setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1400);
-    } catch {
-      /* clipboard may be blocked; the path is still visible in the tooltip */
-    }
-  };
 
   return (
     <>
@@ -334,18 +388,19 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                   onDragOver={(e) => {
                     // Dropping in the empty space below the rows sends the
                     // dragged item to the end of the waiting list.
-                    if (!dragId) return;
+                    if (!dragIdRef.current) return;
                     if (e.target === e.currentTarget) {
                       e.preventDefault();
                       setDragOver(null);
                     }
                   }}
                   onDrop={(e) => {
-                    if (!dragId || e.target !== e.currentTarget) return;
+                    const dragged = dragIdRef.current;
+                    if (!dragged || e.target !== e.currentTarget) return;
                     e.preventDefault();
                     const lastPending = pending[pending.length - 1];
-                    if (lastPending && lastPending.id !== dragId) {
-                      onAction("reorder", dragId, {
+                    if (lastPending && lastPending.id !== dragged) {
+                      onActionRef.current("reorder", dragged, {
                         beforeId: lastPending.id,
                         after: true,
                       });
@@ -358,7 +413,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                     <QueueItemRow
                       key={item.id}
                       item={item}
-                      pendingIndex={pending.indexOf(item)}
+                      pendingIndex={pendingIndexById.get(item.id) ?? -1}
                       pendingTotal={pending.length}
                       busy={busy}
                       dragEnabled={filter === "all" || filter === "waiting"}
@@ -369,27 +424,11 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                           ? dragOver.side
                           : null
                       }
-                      onDragStart={(id) => setDragId(id)}
-                      onDragOver={(id, side) => {
-                        setDragOver((prev) =>
-                          prev?.id === id && prev.side === side ? prev : { id, side },
-                        );
-                      }}
-                      onDragEnd={() => {
-                        setDragId(null);
-                        setDragOver(null);
-                      }}
-                      onDropOn={(targetId, side) => {
-                        if (dragId && dragId !== targetId) {
-                          onAction("reorder", dragId, {
-                            beforeId: targetId,
-                            after: side === "bottom",
-                          });
-                        }
-                        setDragId(null);
-                        setDragOver(null);
-                      }}
-                      onAction={(op, id) => onAction(op, id)}
+                      onDragStart={handleDragStart}
+                      onDragOver={handleRowDragOver}
+                      onDragEnd={handleDragEnd}
+                      onDropOn={handleDropOn}
+                      onAction={handleRowAction}
                       onRevealFile={onRevealFile}
                       onOpenFile={onOpenFile}
                       onFocusVerification={onFocusVerification}
@@ -549,7 +588,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                             busy={busy}
                             copied={copiedId === entry.id}
                             onCopyPath={copyPath}
-                            onAction={onAction}
+                            onAction={handleRowAction}
                             onRevealFile={onRevealFile}
                             onOpenFile={onOpenFile}
                             onPreview={setPreviewId}
@@ -648,7 +687,7 @@ interface LibraryRowProps {
   onPreview: (id: string) => void;
 }
 
-const LibraryRow: React.FC<LibraryRowProps> = ({
+const LibraryRowInner: React.FC<LibraryRowProps> = ({
   entry,
   busy,
   copied,
@@ -786,3 +825,9 @@ const LibraryRow: React.FC<LibraryRowProps> = ({
     </li>
   );
 };
+
+const LibraryRow = React.memo(LibraryRowInner);
+export const QueueDrawer = React.memo(
+  QueueDrawerInner,
+  (prev, next) => !prev.open && !next.open,
+);

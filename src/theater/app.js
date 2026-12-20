@@ -1,9 +1,8 @@
 // Firn Theater — client app.
 // Vanilla ES modules, no build step: served directly by src/theater/server.mjs.
 
-import qrcode from "./vendor/qrcode.mjs";
 import {
-  $, el, ICONS, iconSvg, fmtBytes, fmtClock, apiUrl, cssEscape, showToast,
+  $, el, ICONS, iconSvg, fmtBytes, fmtClock, apiUrl, showToast,
 } from "./ui.js";
 import {
   entryRoot, resumeKey, getResume, getResumeRecord, isWatched, setWatched,
@@ -56,6 +55,9 @@ const state = {
   },
   loading: false,
   navSeq: 0,
+  navAbort: null,
+  searchAbort: null,
+  rendered: { folders: 0, files: 0 },
   previewInFlight: new Set(),
   offline: false,
   idleLockMin: 30,
@@ -80,11 +82,11 @@ function readFolderPrefs(rootId, rel) {
   }
 }
 
-function saveFolderPrefs(patch) {
-  if (state.rootId == null) return;
+function saveFolderPrefsFor(rootId, rel, patch) {
+  if (rootId == null) return;
   try {
     const all = JSON.parse(localStorage.getItem(FOLDER_PREFS_KEY) || "{}");
-    const k = folderKey(state.rootId, state.rel);
+    const k = folderKey(rootId, rel);
     all[k] = { ...(all[k] || {}), ...patch };
     const keys = Object.keys(all);
     if (keys.length > 150) {
@@ -92,6 +94,29 @@ function saveFolderPrefs(patch) {
     }
     localStorage.setItem(FOLDER_PREFS_KEY, JSON.stringify(all));
   } catch {}
+}
+
+function saveFolderPrefs(patch) {
+  if (state.rootId == null) return;
+  saveFolderPrefsFor(state.rootId, state.rel, patch);
+}
+
+let filterPrefsTimer = 0;
+function scheduleFilterPrefsSave() {
+  const rootId = state.rootId;
+  const rel = state.rel;
+  const filter = state.filter;
+  clearTimeout(filterPrefsTimer);
+  filterPrefsTimer = setTimeout(() => {
+    filterPrefsTimer = 0;
+    saveFolderPrefsFor(rootId, rel, { filter });
+  }, 240);
+}
+function cancelFilterPrefsSave() {
+  if (filterPrefsTimer) {
+    clearTimeout(filterPrefsTimer);
+    filterPrefsTimer = 0;
+  }
 }
 
 function saveLastFolder() {
@@ -116,12 +141,20 @@ let tileObserver = null;
 // Thumbnail downloads share the browser's 6-connection pool per origin with
 // video streaming. Keep at most 4 thumbnails in flight and pause while the
 // player is open.
-const thumbs = { queue: [], active: 0, max: 4, paused: false, inflight: new Set() };
+const thumbs = {
+  queue: [],
+  active: 0,
+  max: 4,
+  paused: false,
+  inflight: new Set(),
+  activated: new Set(),
+};
 
 function queueThumb(img) {
   if (!img || !img.isConnected) return;
   if (img.dataset.thumbDone || img.dataset.thumbQueued === "1") return;
   if (!img.dataset.src) return;
+  thumbs.activated.add(img);
   img.dataset.thumbQueued = "1";
   thumbs.queue.push(img);
   pumpThumbs();
@@ -131,7 +164,10 @@ function pumpThumbs() {
   if (thumbs.paused) return;
   while (thumbs.active < thumbs.max && thumbs.queue.length) {
     const img = thumbs.queue.shift();
-    if (!img || !img.isConnected || !img.dataset.src) continue;
+    if (!img || !img.isConnected || !img.dataset.src) {
+      if (img) img.dataset.thumbQueued = "";
+      continue;
+    }
     img.dataset.thumbQueued = "";
     thumbs.active += 1;
     thumbs.inflight.add(img);
@@ -141,12 +177,33 @@ function pumpThumbs() {
       thumbs.active = Math.max(0, thumbs.active - 1);
       img.onload = null;
       img.onerror = null;
-      if (img.isConnected) img.dataset.thumbDone = "1";
+      if (img.isConnected) {
+        img.dataset.thumbDone = "1";
+        thumbs.activated.delete(img);
+      } else {
+        img.dataset.thumbQueued = "";
+      }
       pumpThumbs();
     };
     img.onload = finish;
     img.onerror = finish;
     img.src = img.dataset.src;
+  }
+}
+
+/** Release queue slots held by images that were removed by a board rebuild. */
+function pruneDetachedThumbs() {
+  for (const img of [...thumbs.inflight]) {
+    if (img.isConnected) continue;
+    const finish = img.onload;
+    img.onload = null;
+    img.onerror = null;
+    img.removeAttribute("src");
+    if (typeof finish === "function") finish();
+  }
+  thumbs.queue = thumbs.queue.filter((img) => img && img.isConnected);
+  for (const img of [...thumbs.activated]) {
+    if (!img.isConnected) thumbs.activated.delete(img);
   }
 }
 
@@ -161,6 +218,10 @@ function abortThumbs() {
   }
   thumbs.inflight.clear();
   thumbs.active = 0;
+  // Keep `activated` entries so visible tiles resume after the player closes.
+  for (const img of [...thumbs.activated]) {
+    if (!img.isConnected) thumbs.activated.delete(img);
+  }
 }
 
 function pauseThumbs() {
@@ -170,12 +231,18 @@ function pauseThumbs() {
 
 function resumeThumbs() {
   thumbs.paused = false;
-  for (const img of document.querySelectorAll("img[data-src]")) {
-    if (!img.isConnected || img.dataset.thumbDone) continue;
-    if (img.getAttribute("src")) continue;
+  // Only re-queue tiles that were already activated (near the viewport); a
+  // full querySelectorAll would eagerly fetch every off-screen thumbnail.
+  for (const img of [...thumbs.activated]) {
+    if (!img.isConnected) {
+      thumbs.activated.delete(img);
+      continue;
+    }
+    if (img.dataset.thumbDone || img.getAttribute("src")) continue;
     img.dataset.thumbQueued = "";
     queueThumb(img);
   }
+  pumpThumbs();
 }
 
 function observeTile(node) {
@@ -188,7 +255,7 @@ function observeTile(node) {
       (entries) => {
         for (const en of entries) {
           if (!en.isIntersecting) continue;
-          tileObserver.unobserve(en.target);
+          tileObserver?.unobserve(en.target);
           activateTile(en.target);
         }
       },
@@ -196,6 +263,80 @@ function observeTile(node) {
     );
   }
   tileObserver.observe(node);
+}
+
+/* ---- Folder previews: bounded queue + batched requests so a folder with many
+   subfolders does not fire one request per visible tile at once. ---- */
+const previews = { queue: [], queued: new Set(), active: 0, max: 2, controller: null };
+
+function requestPreviews(rel) {
+  const data = state.data;
+  if (!data || rel == null) return;
+  const rootId = data.root.id;
+  const key = `${rootId}:${rel}`;
+  if (state.previews.has(key) || state.previewInFlight.has(key) || previews.queued.has(key)) return;
+  previews.queued.add(key);
+  previews.queue.push({ rootId, rel, key });
+  pumpPreviews();
+}
+
+function cancelPreviews() {
+  previews.queue.length = 0;
+  previews.queued.clear();
+  previews.controller?.abort();
+  previews.controller = new AbortController();
+}
+
+async function pumpPreviews() {
+  if (previews.active >= previews.max || !previews.queue.length) return;
+  const rootId = previews.queue[0].rootId;
+  const batch = [];
+  while (previews.queue.length && batch.length < 6 && previews.queue[0].rootId === rootId) {
+    const item = previews.queue.shift();
+    previews.queued.delete(item.key);
+    if (state.previews.has(item.key) || state.previewInFlight.has(item.key)) continue;
+    state.previewInFlight.add(item.key);
+    batch.push(item);
+  }
+  if (!batch.length) {
+    pumpPreviews();
+    return;
+  }
+  previews.active += 1;
+  if (!previews.controller) previews.controller = new AbortController();
+  const signal = previews.controller.signal;
+  try {
+    const qs = new URLSearchParams({ root: rootId });
+    for (const item of batch) qs.append("rel", item.rel);
+    const res = await fetch(`/api/previews?${qs.toString()}`, {
+      cache: "no-store",
+      signal,
+    });
+    if (!res.ok) {
+      for (const item of batch) state.previews.set(item.key, []);
+    } else {
+      const data = await res.json().catch(() => ({}));
+      const map =
+        batch.length > 1
+          ? data.previews && typeof data.previews === "object"
+            ? data.previews
+            : {}
+          : { [batch[0].rel]: data.previews || [] };
+      for (const item of batch) {
+        const list = map[item.rel];
+        state.previews.set(item.key, Array.isArray(list) ? list : []);
+      }
+    }
+  } catch {
+    // Network hiccup or aborted navigation: leave uncached so a revisit retries.
+  } finally {
+    for (const item of batch) state.previewInFlight.delete(item.key);
+    previews.active = Math.max(0, previews.active - 1);
+  }
+  for (const item of batch) {
+    if (state.previews.has(item.key)) updateFolderTilePreview(item.rel);
+  }
+  pumpPreviews();
 }
 
 function activateTile(node) {
@@ -206,7 +347,7 @@ function activateTile(node) {
   }
   if (node.dataset.tileKind === "folder") {
     const rel = node.dataset.rel;
-    if (rel != null) void fetchPreviewsFor(rel);
+    if (rel != null) requestPreviews(rel);
     for (const img of node.querySelectorAll("img[data-src]")) queueThumb(img);
     return;
   }
@@ -350,9 +491,27 @@ async function submitPin() {
   }
 }
 
+// The QR encoder (~50 KB) is only needed on the PIN gate; load it on demand
+// instead of blocking app startup.
+let qrcodeFn = null;
+let qrcodePromise = null;
+function ensureQrcode() {
+  if (qrcodeFn) return Promise.resolve(qrcodeFn);
+  if (!qrcodePromise) {
+    qrcodePromise = import("./vendor/qrcode.mjs")
+      .then((mod) => {
+        qrcodeFn = mod.default || mod;
+        return qrcodeFn;
+      })
+      .catch(() => null);
+  }
+  return qrcodePromise;
+}
+
 function qrMarkupFor(text) {
+  if (!qrcodeFn) return "";
   try {
-    const qr = qrcode(0, "M");
+    const qr = qrcodeFn(0, "M");
     qr.addData(text);
     qr.make();
     const count = qr.getModuleCount();
@@ -370,16 +529,20 @@ function qrMarkupFor(text) {
   }
 }
 
-function renderGateQr() {
+let gateQrSeq = 0;
+async function renderGateQr() {
   const box = $("#gate-qr");
   if (!box) return;
   if (!/^https?:$/.test(location.protocol)) {
     box.closest(".gate-pair")?.setAttribute("hidden", "");
     return;
   }
+  const seq = ++gateQrSeq;
   const url = `${location.origin}/`;
-  box.innerHTML = qrMarkupFor(url);
   box.title = url;
+  if (!qrcodeFn) await ensureQrcode();
+  if (seq !== gateQrSeq) return;
+  box.innerHTML = qrMarkupFor(url);
 }
 
 function updateOfflineNote() {
@@ -469,6 +632,7 @@ async function checkSession() {
       countdownLock();
     }
     if (Number.isFinite(data.idleLockMin)) state.idleLockMin = data.idleLockMin;
+    lastSessionSync = Date.now();
     state.offline = false;
     return Boolean(data.authenticated);
   } catch {
@@ -480,7 +644,12 @@ async function checkSession() {
 function showGate(message = "") {
   state.navSeq += 1;
   state.smartSeq = state.navSeq;
+  state.navAbort?.abort();
+  state.searchAbort?.abort();
+  cancelPreviews();
+  cancelScheduledRender();
   clearTimeout(onFilterInput._pagedTimer);
+  cancelFilterPrefsSave();
   abortThumbs();
   thumbs.paused = false;
   closeContextMenu();
@@ -620,6 +789,8 @@ function updateSmartChips() {
 function resetSearch() {
   clearTimeout(state.search.timer);
   state.search.seq += 1;
+  state.searchAbort?.abort();
+  state.searchAbort = null;
   state.search.query = "";
   state.search.active = false;
   state.search.loading = false;
@@ -629,8 +800,67 @@ function resetSearch() {
   state.search.timer = 0;
 }
 
+// Short-lived in-memory folder cache so back/forward and revisits paint
+// instantly while a background refresh keeps the listing fresh.
+const browseCache = new Map();
+const BROWSE_CACHE_TTL_MS = 60000;
+const BROWSE_CACHE_MAX = 24;
+
+function browseCacheKey(rootId, rel, sortDir) {
+  return `${rootId}|${rel || ""}|${sortDir}`;
+}
+
+function cacheBrowse(key, data) {
+  let fingerprint = "";
+  try {
+    fingerprint = JSON.stringify(data);
+  } catch {}
+  browseCache.delete(key);
+  browseCache.set(key, { at: Date.now(), data, fingerprint });
+  if (browseCache.size > BROWSE_CACHE_MAX) {
+    const oldest = browseCache.keys().next().value;
+    if (oldest && oldest !== key) browseCache.delete(oldest);
+  }
+}
+
+function readBrowseCache(key) {
+  const hit = browseCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > BROWSE_CACHE_TTL_MS) {
+    browseCache.delete(key);
+    return null;
+  }
+  // Refresh LRU position.
+  browseCache.delete(key);
+  browseCache.set(key, hit);
+  return hit;
+}
+
+function beginNav() {
+  state.navAbort?.abort();
+  const controller = new AbortController();
+  state.navAbort = controller;
+  return controller;
+}
+
+function applyBrowseData(data, { keepLoading = false } = {}) {
+  state.data = data;
+  state.rootId = data.root.id;
+  state.rel = data.rel;
+  state.entries = data.entries || [];
+  state.totalAll = Number.isFinite(data.totalAll) ? data.totalAll : state.entries.length;
+  state.total = Number.isFinite(data.total) ? data.total : state.entries.length;
+  state.serverPaged = state.totalAll > PAGE_SIZE || (Number(data.limit) > 0 && state.totalAll > Number(data.limit));
+  state.hasMore = Boolean(data.hasMore);
+  state.renderLimit = RENDER_CHUNK;
+  if (!keepLoading) showLoading(false);
+}
+
 async function loadBrowse(rootId, rel) {
   const seq = ++state.navSeq;
+  const controller = beginNav();
+  const signal = controller.signal;
+  cancelScheduledRender();
   state.loading = true;
   state.view = "browse";
   state.rootId = rootId;
@@ -639,8 +869,10 @@ async function loadBrowse(rootId, rel) {
   state.smartLoading = false;
   state.smartEntries = [];
   state.loadingMore = false;
+  cancelPreviews();
   closeContextMenu();
   resetSearch();
+  abortThumbs();
   const prefs = readFolderPrefs(rootId, rel);
   state.sortDir = prefs.sortDir === "desc" ? "desc" : prefs.sortDir === "asc" ? "asc" : (localStorage.getItem("firn-theater-sort") === "desc" ? "desc" : "asc");
   state.filter = typeof prefs.filter === "string" ? prefs.filter : "";
@@ -651,12 +883,43 @@ async function loadBrowse(rootId, rel) {
   applyLayout();
   renderRoots();
   updateSmartChips();
-  showLoading(true);
+
+  const cacheKey = browseCacheKey(rootId, rel, state.sortDir);
+  const cached = readBrowseCache(cacheKey);
+  let showedCached = false;
+  if (cached) {
+    // Paint the remembered listing immediately; the network refresh below
+    // updates it silently if anything changed.
+    applyBrowseData(cached.data);
+    showedCached = true;
+    if (location.hash !== hashFor(state.rootId, state.rel)) {
+      history.replaceState(null, "", hashFor(state.rootId, state.rel));
+    }
+    saveLastFolder();
+    if (state.serverPaged && state.filter.trim()) {
+      await reloadPaged({ silent: true });
+      state.loading = false;
+      if (state.view !== "browse") return false;
+      render();
+      return true;
+    }
+    render();
+    announceIfNeeded(`Folder ${state.rel || cached.data.root.label || ""} loaded`);
+  } else {
+    showLoading(true);
+  }
+
   try {
-    const res = await fetch(
-      apiUrl("browse", { root: rootId, rel, limit: PAGE_SIZE, offset: 0, sort: state.sortDir }),
-      { cache: "no-store" },
-    );
+    const pagedFilter = state.filter.trim() && cached && cached.data.totalAll > PAGE_SIZE;
+    const params = {
+      root: rootId,
+      rel,
+      limit: PAGE_SIZE,
+      offset: 0,
+      sort: state.sortDir,
+      ...(pagedFilter ? { q: state.filter.trim() } : {}),
+    };
+    const res = await fetch(apiUrl("browse", params), { cache: "no-store", signal });
     if (seq !== state.navSeq || state.view !== "browse") return false;
     if (res.status === 401) {
       if ($("#gate").hidden) showGate();
@@ -665,6 +928,10 @@ async function loadBrowse(rootId, rel) {
     const data = await res.json().catch(() => ({}));
     if (seq !== state.navSeq || state.view !== "browse") return false;
     if (!res.ok) {
+      if (showedCached) {
+        state.loading = false;
+        return true;
+      }
       state.data = null;
       state.entries = [];
       showLoading(false);
@@ -672,15 +939,22 @@ async function loadBrowse(rootId, rel) {
       renderCrumbs();
       return res.status === 404 || res.status === 403 || res.status === 400 ? "gone" : "error";
     }
-    state.data = data;
-    state.rootId = data.root.id;
-    state.rel = data.rel;
-    state.entries = data.entries || [];
-    state.totalAll = Number.isFinite(data.totalAll) ? data.totalAll : state.entries.length;
-    state.total = Number.isFinite(data.total) ? data.total : state.entries.length;
-    state.serverPaged = state.totalAll > PAGE_SIZE || (Number(data.limit) > 0 && state.totalAll > Number(data.limit));
-    state.hasMore = Boolean(data.hasMore);
-    state.renderLimit = RENDER_CHUNK;
+    if (showedCached) {
+      let freshPrint = "";
+      try {
+        freshPrint = JSON.stringify(data);
+      } catch {}
+      const unchanged = cached && freshPrint && freshPrint === cached.fingerprint;
+      cacheBrowse(cacheKey, data);
+      if (unchanged) {
+        // Same listing: keep the rendered DOM and its loaded thumbnails.
+        state.loading = false;
+        return true;
+      }
+    } else {
+      cacheBrowse(cacheKey, data);
+    }
+    applyBrowseData(data);
     showLoading(false);
     if (location.hash !== hashFor(state.rootId, state.rel)) {
       history.replaceState(null, "", hashFor(state.rootId, state.rel));
@@ -688,14 +962,21 @@ async function loadBrowse(rootId, rel) {
     saveLastFolder();
     if (state.serverPaged && state.filter.trim()) {
       await reloadPaged({ silent: true });
+      state.loading = false;
+      if (state.view !== "browse") return false;
       render();
       return true;
     }
     render();
     announceIfNeeded(`Folder ${state.rel || data.root.label || ""} loaded`);
     return true;
-  } catch {
+  } catch (err) {
+    if (err?.name === "AbortError") return false;
     if (seq !== state.navSeq) return false;
+    if (showedCached) {
+      state.loading = false;
+      return true;
+    }
     state.offline = navigator.onLine === false || state.offline;
     showLoading(false);
     state.data = null;
@@ -722,6 +1003,8 @@ function announceIfNeeded(text, force = false) {
 async function reloadPaged({ silent = false } = {}) {
   if (!state.serverPaged || state.view !== "browse") return;
   const seq = ++state.navSeq;
+  const controller = beginNav();
+  const signal = controller.signal;
   try {
     const res = await fetch(
       apiUrl("browse", {
@@ -732,7 +1015,7 @@ async function reloadPaged({ silent = false } = {}) {
         sort: state.sortDir,
         q: state.filter.trim() || undefined,
       }),
-      { cache: "no-store" },
+      { cache: "no-store", signal },
     );
     if (seq !== state.navSeq || state.view !== "browse") return;
     if (res.status === 401) {
@@ -748,11 +1031,16 @@ async function reloadPaged({ silent = false } = {}) {
     state.loadingMore = false;
     state.renderLimit = RENDER_CHUNK;
     if (!silent) render();
-  } catch {}
+  } catch (err) {
+    if (err?.name === "AbortError") return;
+  }
 }
 
 async function loadSmart(rootId, smart, rel) {
   const seq = ++state.navSeq;
+  const controller = beginNav();
+  const signal = controller.signal;
+  cancelScheduledRender();
   state.smartSeq = seq;
   state.view = "smart";
   state.smartView = smart;
@@ -763,6 +1051,8 @@ async function loadSmart(rootId, smart, rel) {
   state.smartTruncated = false;
   state.smartHint = "";
   state.filter = "";
+  cancelPreviews();
+  abortThumbs();
   const filterInput = $("#filter");
   filterInput.value = "";
   syncFilterClear();
@@ -776,7 +1066,7 @@ async function loadSmart(rootId, smart, rel) {
   try {
     const res = await fetch(
       apiUrl("smart", { view: smart, root: rootId, rel: rel || "", limit: 300 }),
-      { cache: "no-store" },
+      { cache: "no-store", signal },
     );
     if (seq !== state.navSeq || state.view !== "smart") return;
     if (res.status === 401) {
@@ -797,7 +1087,8 @@ async function loadSmart(rootId, smart, rel) {
     }
     render();
     announceIfNeeded(`${SMART_LABELS[smart] || "Smart view"} loaded`, true);
-  } catch {
+  } catch (err) {
+    if (err?.name === "AbortError") return;
     if (seq !== state.navSeq) return;
     state.smartLoading = false;
     showLoading(false);
@@ -913,13 +1204,98 @@ function baseName(rel) {
 }
 
 /* ---- rendering ---- */
+let renderFrame = 0;
+function scheduleRender() {
+  if (renderFrame) return;
+  renderFrame = requestAnimationFrame(() => {
+    renderFrame = 0;
+    render();
+  });
+}
+function cancelScheduledRender() {
+  if (renderFrame) {
+    cancelAnimationFrame(renderFrame);
+    renderFrame = 0;
+  }
+}
+
+function fileCountText(files) {
+  return state.serverPaged && state.filter.trim() ? `${files.length} of ${state.total}` : String(files.length);
+}
+
+function makeSection(label, title, countText, dataSection) {
+  return el(
+    "section",
+    { "aria-label": label, "data-section": dataSection },
+    el(
+      "div",
+      { class: "section-head" },
+      el("h2", { class: "section-title", text: title }),
+      el("span", { class: "section-count", text: countText }),
+    ),
+    el("div", { class: "tiles" }),
+  );
+}
+
+/** Append the next render chunk without destroying existing tiles or their
+ *  loaded thumbnails. Returns true when at least one tile was added. */
+function appendMoreTiles() {
+  if (state.view !== "browse" || !state.data) return false;
+  const { folders, files } = sortedFiltered();
+  const localTotal = folders.length + files.length;
+  const prev = state.rendered || { folders: 0, files: 0 };
+  let remaining = Math.max(0, state.renderLimit - (prev.folders + prev.files));
+  if (remaining <= 0) return false;
+  const newFolders = folders.slice(prev.folders, prev.folders + remaining);
+  remaining -= newFolders.length;
+  const newFiles = files.slice(prev.files, prev.files + Math.max(0, remaining));
+  if (!newFolders.length && !newFiles.length) return false;
+
+  const board = $("#board");
+  const oldSentinel = $("#more-sentinel");
+  if (oldSentinel) oldSentinel.remove();
+  const searchSection = board.querySelector(".search-section");
+
+  if (newFolders.length) {
+    let folderSection = board.querySelector('section[data-section="folders"]');
+    if (!folderSection) {
+      folderSection = makeSection("Folders", "Folders", String(folders.length), "folders");
+      const anchor = board.querySelector('section[data-section="files"]') || searchSection;
+      if (anchor) board.insertBefore(folderSection, anchor);
+      else board.append(folderSection);
+    }
+    const tiles = folderSection.querySelector(".tiles");
+    for (const f of newFolders) tiles.append(observeFolderTile(folderTile(f)));
+    const countEl = folderSection.querySelector(".section-count");
+    if (countEl) countEl.textContent = String(folders.length);
+  }
+
+  if (newFiles.length) {
+    let fileSection = board.querySelector('section[data-section="files"]');
+    if (!fileSection) {
+      fileSection = makeSection("Files", "Files", fileCountText(files), "files");
+      if (searchSection) board.insertBefore(fileSection, searchSection);
+      else board.append(fileSection);
+    }
+    const tiles = fileSection.querySelector(".tiles");
+    for (const f of newFiles) tiles.append(observeFileTile(fileTile(f)));
+    const countEl = fileSection.querySelector(".section-count");
+    if (countEl) countEl.textContent = fileCountText(files);
+  }
+
+  state.rendered = {
+    folders: prev.folders + newFolders.length,
+    files: prev.files + newFiles.length,
+  };
+  if (state.renderLimit < localTotal || state.hasMore) {
+    board.append(el("div", { class: "more-sentinel", id: "more-sentinel", "aria-hidden": "true" }, el("span", { class: "spinner" })));
+    scheduleMoreObserver();
+  }
+  return true;
+}
+
 function render() {
   closeContextMenu();
-  abortThumbs();
-  if (tileObserver) {
-    tileObserver.disconnect();
-    tileObserver = null;
-  }
   renderCrumbs();
   updateSmartChips();
   const board = $("#board");
@@ -940,7 +1316,13 @@ function render() {
       ? listContinue(state.rootId, 12)
       : [];
 
+  // Keep the shared IntersectionObserver alive; just detach the old tiles.
+  if (tileObserver) {
+    for (const node of board.querySelectorAll(TILE_SELECTOR)) tileObserver.unobserve(node);
+  }
   board.replaceChildren();
+  pruneDetachedThumbs();
+  state.rendered = { folders: 0, files: 0 };
   if (!searchHasContent && totalAll === 0 && !hasFilter && !shelfRecords.length) {
     board.hidden = true;
     renderEmpty(
@@ -971,40 +1353,38 @@ function render() {
     remaining -= slice.length;
     const tiles = el("div", { class: "tiles" });
     for (const f of slice) tiles.append(observeFolderTile(folderTile(f)));
-    board.append(
+    const section = el(
+      "section",
+      { "aria-label": "Folders", "data-section": "folders" },
       el(
-        "section",
-        { "aria-label": "Folders" },
-        el(
-          "div",
-          { class: "section-head" },
-          el("h2", { class: "section-title", text: "Folders" }),
-          el("span", { class: "section-count", text: String(folders.length) }),
-        ),
-        tiles,
+        "div",
+        { class: "section-head" },
+        el("h2", { class: "section-title", text: "Folders" }),
+        el("span", { class: "section-count", text: String(folders.length) }),
       ),
+      tiles,
     );
+    board.append(section);
+    state.rendered.folders = slice.length;
   }
   if (files.length) {
     const slice = files.slice(0, Math.max(0, remaining));
     remaining -= slice.length;
     const tiles = el("div", { class: "tiles" });
     for (const f of slice) tiles.append(observeFileTile(fileTile(f)));
-    const countText =
-      state.serverPaged && state.filter.trim() ? `${files.length} of ${state.total}` : String(files.length);
-    board.append(
+    const section = el(
+      "section",
+      { "aria-label": "Files", "data-section": "files" },
       el(
-        "section",
-        { "aria-label": "Files" },
-        el(
-          "div",
-          { class: "section-head" },
-          el("h2", { class: "section-title", text: "Files" }),
-          el("span", { class: "section-count", text: countText }),
-        ),
-        tiles,
+        "div",
+        { class: "section-head" },
+        el("h2", { class: "section-title", text: "Files" }),
+        el("span", { class: "section-count", text: fileCountText(files) }),
       ),
+      tiles,
     );
+    board.append(section);
+    state.rendered.files = slice.length;
   }
   if (searchActive) renderSearchSection(board, localKeys);
 
@@ -1036,7 +1416,12 @@ function renderSmart(board, empty) {
   }
   empty.hidden = true;
   board.hidden = false;
+  if (tileObserver) {
+    for (const node of board.querySelectorAll(TILE_SELECTOR)) tileObserver.unobserve(node);
+  }
   board.replaceChildren();
+  pruneDetachedThumbs();
+  state.rendered = { folders: 0, files: 0 };
   const tiles = el("div", { class: "tiles" });
   for (const item of list) tiles.append(smartTile(item));
   board.append(
@@ -1090,6 +1475,7 @@ function handleMoreNeeded() {
   const localTotal = folders.length + files.length;
   if (state.renderLimit < localTotal) {
     state.renderLimit += RENDER_CHUNK;
+    if (appendMoreTiles()) return;
     render();
     return;
   }
@@ -1109,7 +1495,10 @@ async function loadMorePage() {
       sort: state.sortDir,
     };
     if (state.serverPaged && state.filter.trim()) params.q = state.filter.trim();
-    const res = await fetch(apiUrl("browse", params), { cache: "no-store" });
+    const res = await fetch(apiUrl("browse", params), {
+      cache: "no-store",
+      signal: state.navAbort?.signal,
+    });
     if (seq !== state.navSeq) return;
     if (res.status === 401) {
       if ($("#gate").hidden) showGate();
@@ -1132,8 +1521,9 @@ async function loadMorePage() {
     state.hasMore = Boolean(data.hasMore);
     if (Number.isFinite(data.total)) state.total = data.total;
     state.renderLimit += RENDER_CHUNK;
-    render();
-  } catch {
+    if (!appendMoreTiles()) render();
+  } catch (err) {
+    if (err?.name === "AbortError") return;
     scheduleMoreRetry();
   } finally {
     state.loadingMore = false;
@@ -1143,7 +1533,7 @@ async function loadMorePage() {
 function scheduleMoreRetry() {
   clearTimeout(scheduleMoreRetry._timer);
   scheduleMoreRetry._timer = setTimeout(() => {
-    if (state.view === "browse" && state.hasMore && !state.loadingMore && $("#gate").hidden) render();
+    if (state.view === "browse" && state.hasMore && !state.loadingMore && $("#gate").hidden) handleMoreNeeded();
   }, 2500);
 }
 
@@ -1285,6 +1675,78 @@ function observeFileTile(tile) {
   return tile;
 }
 
+function buildFolderMosaic(previews, known) {
+  const mosaic = el("div", { class: "folder-mosaic" });
+  const max = Math.min(4, previews.length);
+  if (max === 0) {
+    mosaic.dataset.count = "0";
+    mosaic.append(
+      el(
+        "div",
+        { class: `mosaic-empty${known ? "" : " is-loading"}` },
+        el("div", { class: "folder-empty-icon" }, iconSvg("folder"), el("span", { text: known ? "Empty" : "" })),
+      ),
+    );
+    return mosaic;
+  }
+  mosaic.dataset.count = String(max);
+  previews.slice(0, max).forEach((p) => {
+    const cell = el("div", { class: "mosaic-cell" });
+    const img = el("img", {
+      "data-src": apiUrl("thumb", { root: p.root, rel: p.rel }),
+      alt: "",
+      decoding: "async",
+    });
+    img.addEventListener("error", () => {
+      img.remove();
+      cell.classList.add("is-fallback");
+      cell.append(iconSvg(p.kind === "video" ? "video" : "image"));
+    });
+    cell.append(img);
+    if (p.kind === "video") {
+      const k = el("span", { class: "mosaic-kind" });
+      k.append(iconSvg("play"));
+      cell.append(k);
+    }
+    mosaic.append(cell);
+  });
+  return mosaic;
+}
+
+/** Fill a folder tile's mosaic in place once its previews arrive. */
+function updateFolderTilePreview(rel) {
+  if (!state.data || state.view !== "browse") return;
+  const tile = [...document.querySelectorAll(".folder-tile")].find((node) => node.dataset.rel === rel);
+  if (!tile) return;
+  const entry = (state.data.entries || []).find((e) => e.type === "folder" && e.rel === rel);
+  if (!entry) return;
+  const previewKey = `${state.rootId}:${rel}`;
+  const previews = state.previews.get(previewKey) || [];
+  const known = state.previews.has(previewKey);
+  const oldMosaic = tile.querySelector(".folder-mosaic");
+  if (!oldMosaic) return;
+  const fresh = buildFolderMosaic(previews, known);
+  oldMosaic.replaceWith(fresh);
+  // The tile is already in/near the viewport (previews load lazily), so start
+  // its mosaic thumbnails through the bounded queue right away.
+  for (const img of fresh.querySelectorAll("img[data-src]")) queueThumb(img);
+  const meta = tile.querySelector(".folder-meta");
+  if (meta) {
+    let count = meta.querySelector(".folder-count");
+    if (previews.length) {
+      const text = previews.length >= 4 ? "4+" : String(previews.length);
+      if (!count) {
+        count = el("span", { class: "folder-count", text });
+        meta.append(count);
+      } else {
+        count.textContent = text;
+      }
+    } else if (count) {
+      count.remove();
+    }
+  }
+}
+
 function folderTile(entry) {
   const key = entryKey("folder", entry.rel);
   const tile = el("button", {
@@ -1300,40 +1762,7 @@ function folderTile(entry) {
   const previews = state.previews.get(previewKey) || [];
   const known = state.previews.has(previewKey);
   const hasPreviews = previews.length > 0;
-  const mosaic = el("div", { class: "folder-mosaic" });
-  const max = Math.min(4, previews.length);
-  if (max === 0) {
-    mosaic.dataset.count = "0";
-    mosaic.append(
-      el(
-        "div",
-        { class: `mosaic-empty${known ? "" : " is-loading"}` },
-        el("div", { class: "folder-empty-icon" }, iconSvg("folder"), el("span", { text: known ? "Empty" : "" })),
-      ),
-    );
-  } else {
-    mosaic.dataset.count = String(max);
-    previews.slice(0, max).forEach((p) => {
-      const cell = el("div", { class: "mosaic-cell" });
-      const img = el("img", {
-        "data-src": apiUrl("thumb", { root: p.root, rel: p.rel }),
-        alt: "",
-        decoding: "async",
-      });
-      img.addEventListener("error", () => {
-        img.remove();
-        cell.classList.add("is-fallback");
-        cell.append(iconSvg(p.kind === "video" ? "video" : "image"));
-      });
-      cell.append(img);
-      if (p.kind === "video") {
-        const k = el("span", { class: "mosaic-kind" });
-        k.append(iconSvg("play"));
-        cell.append(k);
-      }
-      mosaic.append(cell);
-    });
-  }
+  const mosaic = buildFolderMosaic(previews, known);
   const body = el("div", { class: "folder-body" }, mosaic);
   const glyph = el("span", { class: "folder-glyph" });
   glyph.append(iconSvg(entry.isDrive ? "drive" : "folder"));
@@ -1442,9 +1871,8 @@ function resultTile(item, mode) {
   const supportsThumb = (item.kind === "image" || item.kind === "video") && ext !== "svg";
   if (supportsThumb) {
     const img = el("img", {
-      src: apiUrl("thumb", { root, rel: item.rel }),
+      "data-src": apiUrl("thumb", { root, rel: item.rel }),
       alt: "",
-      loading: "lazy",
       decoding: "async",
     });
     img.addEventListener("error", () => {
@@ -1482,6 +1910,7 @@ function resultTile(item, mode) {
       else void openSearchResult(item);
     },
   });
+  observeTile(tile);
   return tile;
 }
 
@@ -1726,39 +2155,6 @@ function toggleWatched(entry) {
   announceIfNeeded(isWatched(entry, root) ? "Marked as watched" : "Marked as unwatched", true);
 }
 
-/* --- Lazy previews --- */
-async function fetchPreviewsFor(rel) {
-  const data = state.data;
-  if (!data) return;
-  const key = `${data.root.id}:${rel}`;
-  if (state.previews.has(key) || state.previewInFlight.has(key)) return;
-  state.previewInFlight.add(key);
-  try {
-    const res = await fetch(apiUrl("previews", { root: data.root.id, rel }), { cache: "no-store" });
-    if (!res.ok) {
-      state.previews.set(key, []);
-    } else {
-      const pdata = await res.json();
-      state.previews.set(key, pdata.previews || []);
-    }
-    if (state.data === data) {
-      const tileKey = entryKey("folder", rel);
-      const old = document.querySelector(`.folder-tile[data-key="${cssEscape(tileKey)}"]`);
-      const folder = (data.entries || []).find((e) => e.type === "folder" && e.rel === rel);
-      if (old && folder) {
-        const hadFocus = document.activeElement === old;
-        const fresh = observeFolderTile(folderTile(folder));
-        old.replaceWith(fresh);
-        if (hadFocus) fresh.focus({ preventScroll: true });
-      }
-    }
-  } catch {
-    // Network hiccup: leave the tile in its loading state so a revisit retries.
-  } finally {
-    state.previewInFlight.delete(key);
-  }
-}
-
 function openEntry(entry) {
   if (entry.type === "folder") {
     navigate(state.rootId, entry.rel);
@@ -1926,9 +2322,10 @@ function closePlayer(fromHistory = false) {
   $("#player").hidden = true;
   $("#app").hidden = false;
   document.title = "Firn Theater";
-  resumeThumbs();
+  thumbs.paused = false;
   closeContextMenu();
   render();
+  resumeThumbs();
   if (hadPlayer && !fromHistory && history.state?.player) {
     // Remove the player history entry we pushed; popstate handles the rest.
     try {
@@ -1993,6 +2390,9 @@ function runSearchDebounced(q) {
 async function runSearch(q) {
   if (!q || q.length < 2 || state.view !== "browse") return;
   const seq = ++state.search.seq;
+  state.searchAbort?.abort();
+  const controller = new AbortController();
+  state.searchAbort = controller;
   state.search.query = q;
   state.search.active = true;
   state.search.loading = true;
@@ -2009,7 +2409,7 @@ async function runSearch(q) {
     params.scope = "all";
   }
   try {
-    const res = await fetch(apiUrl("search", params), { cache: "no-store" });
+    const res = await fetch(apiUrl("search", params), { cache: "no-store", signal: controller.signal });
     if (seq !== state.search.seq) return;
     if (res.status === 401) {
       showGate();
@@ -2028,7 +2428,8 @@ async function runSearch(q) {
     }
     render();
     announceIfNeeded(`${state.search.entries.length} results for ${q}`, true);
-  } catch {
+  } catch (err) {
+    if (err?.name === "AbortError") return;
     if (seq !== state.search.seq) return;
     state.search.loading = false;
     state.search.hint = "Search needs a connection to the theater computer.";
@@ -2041,10 +2442,10 @@ function onFilterInput() {
   state.filter = input.value;
   syncFilterClear();
   if (state.view === "smart") {
-    render();
+    scheduleRender();
     return;
   }
-  saveFolderPrefs({ filter: state.filter });
+  scheduleFilterPrefsSave();
   const q = state.filter.trim();
   if (state.serverPaged) {
     clearTimeout(onFilterInput._pagedTimer);
@@ -2056,7 +2457,7 @@ function onFilterInput() {
     runSearchDebounced(q);
     return;
   }
-  render();
+  scheduleRender();
   runSearchDebounced(q);
 }
 
@@ -2066,6 +2467,7 @@ function clearFilter({ focus = false } = {}) {
   state.filter = "";
   syncFilterClear();
   resetSearch();
+  cancelFilterPrefsSave();
   if (state.view === "browse" && state.rootId != null) saveFolderPrefs({ filter: "" });
   if (state.view === "browse" && state.serverPaged) {
     clearTimeout(onFilterInput._pagedTimer);
@@ -2504,9 +2906,9 @@ async function enterApp() {
   applyLayout();
   syncFilterClear();
   state.lastActivityAt = Date.now();
-  // Refresh session-scoped config (idle-lock minutes may have changed on the desk).
-  lastSessionSync = Date.now();
-  void syncSessionConfig(true);
+  // Refresh session-scoped config only when checkSession() has not just done
+  // it (avoids a duplicate /api/session round trip on every boot).
+  void syncSessionConfig();
   const ok = await loadRoots();
   if (!ok) {
     if ($("#gate").hidden) {
@@ -2544,18 +2946,20 @@ const player = createPlayer({
   onDownload: (entry) => downloadEntry(entry),
 });
 
-const bootStart = performance.now();
 let bootHidden = false;
 function hideBoot() {
   if (bootHidden) return;
   bootHidden = true;
-  const wait = Math.max(0, 420 - (performance.now() - bootStart));
-  setTimeout(() => {
+  // Reveal the app as soon as the first view is ready; the splash still fades
+  // out smoothly via its CSS transition.
+  const reveal = () => {
     const b = $("#boot");
     if (!b) return;
     b.classList.add("is-done");
     setTimeout(() => b.remove(), 560);
-  }, wait);
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(reveal);
+  else setTimeout(reveal, 0);
 }
 
 async function boot() {
@@ -2564,7 +2968,6 @@ async function boot() {
   applyLayout();
   syncFilterClear();
   bindIdle();
-  registerServiceWorker();
   let unlockedByLink = false;
   try {
     const params = new URLSearchParams(location.search);
@@ -2589,6 +2992,9 @@ async function boot() {
     else showGate(lockedByUser ? "Enter PIN to unlock." : "");
   } finally {
     hideBoot();
+    // Register the service worker after the first view has rendered so its
+    // precache does not compete with the session/roots/browse requests.
+    setTimeout(() => registerServiceWorker(), 250);
   }
 }
 

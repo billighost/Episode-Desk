@@ -11,11 +11,12 @@
 //     fallback for ok responses.
 //   - NEVER handles /api/*, Range requests, non-GET or cross-origin requests.
 
-const CACHE_NAME = "firn-theater-v1";
+const CACHE_NAME = "firn-theater-v2";
 const CACHE_PREFIX = "firn-theater-";
 
-// These files are expected to exist when deployed. Precache still tolerates a
-// missing entry (Promise.allSettled) so one absent asset never aborts install.
+// Precache only the app shell so install stays fast and does not compete with
+// the first session/roots/browse requests. Fonts, icons, PDF assets and the
+// QR module are cached on first use by the fetch handlers below.
 const PRECACHE_URLS = [
   "/",
   "/theater/theater.css",
@@ -25,18 +26,7 @@ const PRECACHE_URLS = [
   "/theater/resume.js",
   "/theater/pdf-viewer.js",
   "/theater/pdf-viewer.css",
-  "/theater/vendor/qrcode.mjs",
   "/manifest.webmanifest",
-  "/favicon.svg",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/icons/maskable-192.png",
-  "/icons/maskable-512.png",
-  "/icons/icon-180.png",
-  "/fonts/fraunces-latin-wght-normal.woff2",
-  "/fonts/dm-sans-latin-wght-normal.woff2",
-  "/fonts/fraunces-latin-wght-italic.woff2",
-  "/apple-touch-icon.png",
 ];
 
 const SHELL_PATHS = new Set(["/", "/index.html", "/manifest.webmanifest"]);
@@ -132,6 +122,28 @@ async function networkFirst(request, event, { fallbackToRoot = false } = {}) {
   }
 }
 
+// Stale-while-revalidate for the static shell: paint instantly from cache and
+// refresh in the background so updates land on the next load.
+async function staleWhileRevalidate(request, event) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(request);
+  const network = fetch(request)
+    .then((response) => {
+      if (isCacheable(response)) {
+        event.waitUntil(cache.put(request, response.clone()).catch(() => {}));
+      }
+      return response;
+    })
+    .catch(() => null);
+  if (cached) {
+    event.waitUntil(network.then(() => undefined));
+    return cached;
+  }
+  const response = await network;
+  if (response) return response;
+  return offlineResponse();
+}
+
 // Cache-first for fonts, icons and the QR mark; store only ok basic responses.
 async function cacheFirst(request, event) {
   const cache = await caches.open(CACHE_NAME);
@@ -189,7 +201,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (isShellPath(url.pathname)) {
-    event.respondWith(networkFirst(request, event));
+    event.respondWith(staleWhileRevalidate(request, event));
     return;
   }
   if (isStaticAsset(url.pathname)) {

@@ -94,9 +94,9 @@ export function createDeskServer({
   // Push the latest theater state to every open desk tab (PIN rotation,
   // session revoke, toggle, idle-lock changes) so popovers/QR never go stale.
   function broadcastTheaterState() {
-    let payload;
+    let line;
     try {
-      payload = JSON.stringify({
+      line = serializeSseEvent("snapshot", {
         ...queue.snapshot(),
         interruptedCount: queue.interruptedCount(),
         theater: theater?.info() || null,
@@ -107,7 +107,7 @@ export function createDeskServer({
     for (const client of sseClients) {
       if (client.writableEnded || client.destroyed) continue;
       try {
-        client.write(`event: snapshot\ndata: ${payload}\n\n`);
+        client.write(line);
       } catch {}
     }
   }
@@ -169,9 +169,45 @@ export function createDeskServer({
     ? path.join(path.dirname(catalogCacheFile), "image-cache")
     : null;
   const imageMemCache = new Map();
+  let imageMemBytes = 0;
+  const IMAGE_MEM_MAX_BYTES = 64 * 1024 * 1024;
+  const IMAGE_MEM_MAX_ENTRIES = 400;
+  function imageMemSet(key, entry) {
+    const prev = imageMemCache.get(key);
+    if (prev) {
+      imageMemBytes -= prev.bytes?.length || 0;
+      imageMemCache.delete(key);
+    }
+    imageMemCache.set(key, entry);
+    imageMemBytes += entry.bytes?.length || 0;
+    // Byte-bounded LRU: one 12 MiB poster must not let 400 entries balloon to
+    // gigabytes of RAM. Map insertion order doubles as recency order.
+    while (
+      imageMemCache.size > IMAGE_MEM_MAX_ENTRIES ||
+      (imageMemBytes > IMAGE_MEM_MAX_BYTES && imageMemCache.size > 1)
+    ) {
+      const oldestKey = imageMemCache.keys().next().value;
+      if (oldestKey === key) break;
+      const oldest = imageMemCache.get(oldestKey);
+      imageMemBytes -= oldest?.bytes?.length || 0;
+      imageMemCache.delete(oldestKey);
+    }
+  }
   const imageInflight = new Map();
   // Negative cache so a dead poster does not re-hit the origin on every card.
   const imageMissCache = new Map();
+  function pruneImageMisses() {
+    if (imageMissCache.size <= 600) return;
+    const cutoff = Date.now() - 60_000;
+    for (const [k, v] of imageMissCache) {
+      if (v.at < cutoff) imageMissCache.delete(k);
+    }
+    while (imageMissCache.size > 500) {
+      const oldest = imageMissCache.keys().next().value;
+      if (oldest === undefined) break;
+      imageMissCache.delete(oldest);
+    }
+  }
   const IMAGE_MAX_BYTES = 12 * 1024 * 1024;
   // The proxy fetches arbitrary remote posters, so block loopback, private
   // ranges, link-local/metadata addresses and local hostnames (SSRF guard).
@@ -292,6 +328,7 @@ export function createDeskServer({
     const key = createHash("sha1").update(targetUrl).digest("hex");
     const mem = imageMemCache.get(key);
     if (mem && Date.now() - mem.at < 24 * 3600_000) {
+      imageMemSet(key, { ...mem, at: Date.now() });
       return sendImage(res, mem.contentType, mem.bytes);
     }
     const miss = imageMissCache.get(key);
@@ -305,7 +342,7 @@ export function createDeskServer({
         );
         const bytes = await readFile(path.join(imageCacheDir, key + ".bin"));
         if (bytes.length && meta?.contentType) {
-          imageMemCache.set(key, { at: Date.now(), contentType: meta.contentType, bytes });
+          imageMemSet(key, { at: Date.now(), contentType: meta.contentType, bytes });
           return sendImage(res, meta.contentType, bytes);
         }
       } catch {}
@@ -321,13 +358,10 @@ export function createDeskServer({
     const fetched = await pending;
     if (!fetched) {
       imageMissCache.set(key, { at: Date.now() });
+      pruneImageMisses();
       return json(404, { error: "Image unavailable." });
     }
-    imageMemCache.set(key, { at: Date.now(), ...fetched });
-    if (imageMemCache.size > 400) {
-      const oldest = imageMemCache.keys().next().value;
-      if (oldest) imageMemCache.delete(oldest);
-    }
+    imageMemSet(key, { at: Date.now(), ...fetched });
     if (imageCacheDir) {
       try {
         await mkdir(imageCacheDir, { recursive: true });
@@ -417,30 +451,36 @@ export function createDeskServer({
 
   // Upgrade #7: static assets are read once, hashed, and pre-compressed.
   const staticAssets = new Map();
+  const staticInflight = new Map();
   async function readStaticAsset(name) {
     if (staticAssets.has(name)) return staticAssets.get(name);
-    let body;
-    try {
-      body = await readFile(path.join(publicDir, name));
-    } catch {
-      return null;
-    }
-    const etag = createHash("sha1").update(body).digest("hex").slice(0, 16);
-    const compressible = /\.(html|js|css|svg|json|webmanifest)$/i.test(name);
-    const entry = { body, etag, brotli: null, gzip: null };
-    if (compressible && body.length > 1024) {
-      const [br, gz] = await Promise.all([
-        brotliAsync(body, {
-          params: { [constants.BROTLI_PARAM_QUALITY]: 5 },
-        }).catch(() => null),
-        gzipAsync(body, { level: 6 }).catch(() => null),
-      ]);
-      // Only keep a compressed copy when it actually wins.
-      if (br && br.length < body.length) entry.brotli = br;
-      if (gz && gz.length < body.length) entry.gzip = gz;
-    }
-    staticAssets.set(name, entry);
-    return entry;
+    if (staticInflight.has(name)) return staticInflight.get(name);
+    const task = (async () => {
+      let body;
+      try {
+        body = await readFile(path.join(publicDir, name));
+      } catch {
+        return null;
+      }
+      const etag = createHash("sha1").update(body).digest("hex").slice(0, 16);
+      const compressible = /\.(html|js|css|svg|json|webmanifest)$/i.test(name);
+      const entry = { body, etag, brotli: null, gzip: null };
+      if (compressible && body.length > 1024) {
+        const [br, gz] = await Promise.all([
+          brotliAsync(body, {
+            params: { [constants.BROTLI_PARAM_QUALITY]: 5 },
+          }).catch(() => null),
+          gzipAsync(body, { level: 6 }).catch(() => null),
+        ]);
+        // Only keep a compressed copy when it actually wins.
+        if (br && br.length < body.length) entry.brotli = br;
+        if (gz && gz.length < body.length) entry.gzip = gz;
+      }
+      staticAssets.set(name, entry);
+      return entry;
+    })().finally(() => staticInflight.delete(name));
+    staticInflight.set(name, task);
+    return await task;
   }
 
   // Upgrade #59: native folder chooser. The persistent PowerShell helper is
@@ -457,7 +497,42 @@ export function createDeskServer({
     });
   }
 
-  function resolveKnownRecord(id) {    if (!id || typeof id !== "string") return null;
+  // Abort upstream catalog work when the browser tab disconnects (debounced
+  // searches / closed tabs must not keep queued catalog-tab work alive).
+  function signalFor(res, timeoutMs) {
+    const controller = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.on("close", onClose);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    timer.unref?.();
+    return {
+      signal: controller.signal,
+      done: () => {
+        clearTimeout(timer);
+        res.off("close", onClose);
+      },
+    };
+  }
+  const qualityProbeInflight = new Map();
+  function probeQualitiesDeduped(session) {
+    const existing = qualityProbeInflight.get(session);
+    if (existing) return existing;
+    const promise = catalog
+      .probeSeriesQualities(session, { signal: AbortSignal.timeout(6000) })
+      .finally(() => {
+        if (qualityProbeInflight.get(session) === promise) {
+          qualityProbeInflight.delete(session);
+        }
+      });
+    qualityProbeInflight.set(session, promise);
+    return promise;
+  }
+
+  function resolveKnownRecord(id) {
+    if (!id || typeof id !== "string") return null;
+    if (typeof queue.recordById === "function") return queue.recordById(id);
     const snap = queue.snapshot();
     return (
       snap.history.find((entry) => entry.id === id) ||
@@ -466,13 +541,63 @@ export function createDeskServer({
     );
   }
 
+  // Queue events (progress especially) fan out to every open tab with the
+  // same payload object; serialize once per payload instead of per client.
+  const sseSerialized = new WeakMap();
+  function serializeSseEvent(eventName, payload) {
+    if (payload && typeof payload === "object") {
+      let byName = sseSerialized.get(payload);
+      if (!byName) {
+        byName = new Map();
+        sseSerialized.set(payload, byName);
+      }
+      const hit = byName.get(eventName);
+      if (hit !== undefined) return hit;
+      const line = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+      byName.set(eventName, line);
+      return line;
+    }
+    return `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  }
+
   const server = http.createServer(async (req, res) => {
     const json = (code, data) => {
+      const payload = JSON.stringify(data);
+      const accept = String(req.headers["accept-encoding"] || "");
+      const gzipAllowed =
+        accept.includes("gzip") && !/gzip\s*;\s*q\s*=\s*0(?:\.0*)?(?:\s*[,;]|$)/i.test(accept);
+      // State/catalog payloads can be large; gzip cuts LAN transfer sharply.
+      // Compress off the event loop so SSE and downloads never stall.
+      if (payload.length > 1024 && gzipAllowed) {
+        gzipAsync(payload, { level: 4 })
+          .then((gz) => {
+            if (res.writableEnded || res.destroyed) return;
+            res.writeHead(code, {
+              "Content-Type": "application/json",
+              "Cache-Control": "no-store",
+              "Content-Encoding": "gzip",
+              Vary: "Accept-Encoding",
+              "Content-Length": String(gz.length),
+            });
+            res.end(gz);
+          })
+          .catch(() => {
+            if (res.writableEnded || res.destroyed) return;
+            res.writeHead(code, {
+              "Content-Type": "application/json",
+              "Cache-Control": "no-store",
+              Vary: "Accept-Encoding",
+            });
+            res.end(payload);
+          });
+        return;
+      }
       res.writeHead(code, {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
+        Vary: "Accept-Encoding",
       });
-      res.end(JSON.stringify(data));
+      return res.end(payload);
     };
     try {
       const origin = "http://" + req.headers.host;
@@ -517,7 +642,7 @@ export function createDeskServer({
 
         const sendEvent = (eventName, payload) => {
           if (res.writableEnded || res.destroyed) return;
-          res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+          res.write(serializeSseEvent(eventName, payload));
         };
 
         sendEvent("snapshot", { ...queue.snapshot(), theater: theater?.info() || null });
@@ -615,10 +740,11 @@ export function createDeskServer({
             moviesError: null,
           });
         }
+        const { signal: unifiedSignal, done: unifiedDone } = signalFor(res, 35000);
         const [animeRes, moviesRes] = await Promise.allSettled([
-          page === 1 ? catalog.search(q) : Promise.resolve({ items: [] }),
-          moviesCatalog.search(q, { page }),
-        ]);
+          page === 1 ? catalog.search(q, { signal: unifiedSignal }) : Promise.resolve({ items: [] }),
+          moviesCatalog.search(q, { page, signal: unifiedSignal }),
+        ]).finally(unifiedDone);
 
         if (
           animeRes.status === "rejected" &&
@@ -651,30 +777,39 @@ export function createDeskServer({
         });
       }
 
+      // Upgrade #13: Warm disk cache feed, so a cold start renders the grids
+      // instantly while a background refresh runs. (Handled inside the
+      // /api/catalog/ prefix below; kept here as a comment for history.)
       if (req.method === "GET" && url.pathname.startsWith("/api/catalog/")) {
+        if (url.pathname === "/api/catalog/warm") {
+          const [home, moviesHome] = await Promise.all([
+            catalog.getHome(1, {}).catch(() => null),
+            moviesCatalog.getHome(1, {}).catch(() => null),
+          ]);
+          return json(200, { home, moviesHome });
+        }
         const dashboardTab = url.searchParams.get("tab") || undefined;
         const force = url.searchParams.get("force") === "1";
+        const { signal: reqSignal, done: reqDone } = signalFor(res, 35000);
         try {
           if (url.pathname === "/api/catalog/home") {
             const page = Number(url.searchParams.get("page") || 1);
-            return json(200, await catalog.getHome(page, { dashboardTab, force }));
+            return json(200, await catalog.getHome(page, { dashboardTab, force, signal: reqSignal }));
           }
           if (url.pathname === "/api/catalog/search") {
             const q = url.searchParams.get("q") || "";
-            return json(200, await catalog.search(q, { dashboardTab }));
+            return json(200, await catalog.search(q, { dashboardTab, signal: reqSignal }));
           }
           if (url.pathname === "/api/catalog/anime") {
             const session = url.searchParams.get("session") || "";
-            const series = await catalog.getSeries(session, { dashboardTab, force });
+            const series = await catalog.getSeries(session, { dashboardTab, force, signal: reqSignal });
             // Probe the first episode's download menu so the page can disable
             // qualities the site does not offer. A failed probe leaves every
             // quality enabled (availableQualities stays null).
             let availableQualities = null;
             if (typeof catalog.probeSeriesQualities === "function") {
               try {
-                const probed = await catalog.probeSeriesQualities(session, {
-                  signal: AbortSignal.timeout(6000),
-                });
+                const probed = await probeQualitiesDeduped(session);
                 availableQualities = probed?.available || null;
               } catch {}
             }
@@ -686,18 +821,21 @@ export function createDeskServer({
             error: err.message || "Could not reach AnimePahe.",
             code: err.code || "CATALOG_ERROR",
           });
+        } finally {
+          reqDone();
         }
       }
 
       if (req.method === "GET" && url.pathname.startsWith("/api/movies/")) {
         const dashboardTab = url.searchParams.get("tab") || undefined;
         const force = url.searchParams.get("force") === "1";
+        const { signal: reqSignal, done: reqDone } = signalFor(res, 40000);
         try {
           if (url.pathname === "/api/movies/home") {
             const page = Number(url.searchParams.get("page") || 1);
             return json(
               200,
-              await moviesCatalog.getHome(page, { dashboardTab, force }),
+              await moviesCatalog.getHome(page, { dashboardTab, force, signal: reqSignal }),
             );
           }
           if (url.pathname === "/api/movies/search") {
@@ -705,7 +843,7 @@ export function createDeskServer({
             const page = Number(url.searchParams.get("page") || 1);
             return json(
               200,
-              await moviesCatalog.search(q, { page, dashboardTab, force }),
+              await moviesCatalog.search(q, { page, dashboardTab, force, signal: reqSignal }),
             );
           }
           if (url.pathname === "/api/movies/item") {
@@ -716,6 +854,7 @@ export function createDeskServer({
               await moviesCatalog.getSeries(session, {
                 dashboardTab,
                 force,
+                signal: reqSignal,
                 ...(season > 0 ? { season } : {}),
               }),
             );
@@ -726,6 +865,8 @@ export function createDeskServer({
             error: err.message || "Could not reach VideoDownloader.",
             code: err.code || "CATALOG_ERROR",
           });
+        } finally {
+          reqDone();
         }
       }
 
@@ -909,7 +1050,7 @@ export function createDeskServer({
           // Upgrade #65: import files already sitting in the library folder.
           if (url.pathname === "/api/library/scan") {
             return json(200, {
-              ...queue.scanExistingFolder(),
+              ...(await queue.scanExistingFolder()),
               ...queue.snapshot(),
             });
           }
@@ -981,14 +1122,17 @@ export function createDeskServer({
       const mediaRoute = /^\/files\/([a-f0-9-]+)\/media$/.exec(url.pathname);
       if (req.method === "GET" && mediaRoute) {
         const record = resolveKnownRecord(mediaRoute[1]);
-        if (!record?.file?.path || !existsSync(record.file.path))
+        const info = record?.file?.path
+          ? await stat(record.file.path).catch(() => null)
+          : null;
+        if (!info || !info.isFile())
           return json(404, { error: "File not available in this session." });
-        const info = await stat(record.file.path);
         const range = req.headers.range;
         const type =
           path.extname(record.file.path).toLowerCase() === ".mkv"
             ? "video/x-matroska"
             : "video/mp4";
+        const streamOpts = { highWaterMark: 512 * 1024 };
         if (range) {
           const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
           if (!m) {
@@ -1007,7 +1151,7 @@ export function createDeskServer({
             "Content-Length": String(end - start + 1),
             "Content-Range": `bytes ${start}-${end}/${info.size}`,
           });
-          const stream = createReadStream(record.file.path, { start, end });
+          const stream = createReadStream(record.file.path, { ...streamOpts, start, end });
           stream.on("error", () => res.destroy());
           res.on("close", () => stream.destroy());
           return stream.pipe(res);
@@ -1017,7 +1161,7 @@ export function createDeskServer({
           "Accept-Ranges": "bytes",
           "Content-Length": String(info.size),
         });
-        const stream = createReadStream(record.file.path);
+        const stream = createReadStream(record.file.path, streamOpts);
         stream.on("error", () => res.destroy());
         res.on("close", () => stream.destroy());
         return stream.pipe(res);
@@ -1096,7 +1240,8 @@ export function createDeskServer({
       ) {
         let iconBody = null;
         try {
-          iconBody = await readFile(path.join(publicDir, url.pathname.slice(1)));
+          const iconAsset = await readStaticAsset(url.pathname.slice(1));
+          iconBody = iconAsset?.body || null;
         } catch {}
         const icoFile = url.pathname === "/favicon.ico";
         res.writeHead(200, {
@@ -1120,16 +1265,6 @@ export function createDeskServer({
           "Cache-Control": "no-store",
         });
         return res.end(svg);
-      }
-
-      // Upgrade #13: Warm disk cache feed, so a cold start renders the grids
-      // instantly while a background refresh runs.
-      if (req.method === "GET" && url.pathname === "/api/catalog/warm") {
-        const [home, moviesHome] = await Promise.all([
-          catalog.getHome(1, {}).catch(() => null),
-          moviesCatalog.getHome(1, {}).catch(() => null),
-        ]);
-        return json(200, { home, moviesHome });
       }
 
       const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
@@ -1196,8 +1331,9 @@ export function createDeskServer({
   async function startTheaterServer() {
     const prefs = queue.snapshot().preferences || {};
     return await startTheater({
-      getPrefs: () => queue.snapshot().preferences,
-      getLibraryFolder: () => queue.snapshot().folder,
+      getPrefs: () => (typeof queue.currentPreferences === "function" ? queue.currentPreferences() : queue.snapshot().preferences),
+      getLibraryFolder: () =>
+        typeof queue.libraryFolder === "function" ? queue.libraryFolder() : queue.snapshot().folder,
       cacheDir: catalogCacheFile ? path.dirname(catalogCacheFile) : null,
       port: Number(prefs.theaterPort) || 0,
     });
@@ -1215,6 +1351,11 @@ export function createDeskServer({
   // (e.g. EADDRINUSE) never leaves a PowerShell helper keeping Node alive.
   server.once("listening", () => {
     void folderPicker.warm().catch(() => {});
+    // Warm the static shell cache/compression after listening so the first
+    // page load never waits on cold Brotli/Gzip work.
+    void Promise.allSettled(
+      ["index.html", "desk.js", "desk.css"].map((name) => readStaticAsset(name)),
+    );
   });
 
   return {

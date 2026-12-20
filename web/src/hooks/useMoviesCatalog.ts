@@ -8,7 +8,26 @@ import type {
 } from "../types/movies";
 import { DASHBOARD_TAB_ID } from "../utils/tabId";
 
-export function useMoviesCatalog(enabled: boolean) {
+const HOME_TTL_MS = 60_000;
+const SEARCH_TTL_MS = 45_000;
+const ITEM_TTL_MS = 120_000;
+const homeCache = new Map<string, { at: number; data: MoviesHomeResponse }>();
+const searchCache = new Map<string, { at: number; data: Partial<MoviesSearchResponse> }>();
+const itemCache = new Map<string, { at: number; data: MovieSeriesDetail }>();
+
+function cacheSet<T>(map: Map<string, { at: number; data: T }>, key: string, data: T, max = 40) {
+  // Delete first so an updated entry moves to the most-recent position and the
+  // eviction below always trims a genuinely older key.
+  map.delete(key);
+  map.set(key, { at: Date.now(), data });
+  while (map.size > max) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+export function useMoviesCatalog(enabled: boolean, searchEnabled = true) {
   const [featured, setFeatured] = useState<MovieCatalogItem[]>([]);
   const [loadingHome, setLoadingHome] = useState<boolean>(false);
   const [homeLoadedOnce, setHomeLoadedOnce] = useState<boolean>(false);
@@ -29,9 +48,15 @@ export function useMoviesCatalog(enabled: boolean) {
   const [activeSessionSlug, setActiveSessionSlug] = useState<string | null>(null);
 
   const searchAbortRef = useRef<AbortController | null>(null);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
   const itemAbortRef = useRef<AbortController | null>(null);
+  const homeAbortRef = useRef<AbortController | null>(null);
+  const searchSeqRef = useRef(0);
+  const queryRef = useRef<string>("");
+  queryRef.current = query;
   const autoRetriesRef = useRef(0);
   const [retryTick, setRetryTick] = useState(0);
+  const [searchRefreshTick, setSearchRefreshTick] = useState(0);
 
   // Mirrors homeIssue so callbacks can read it without stale closures.
   const issueRef = useRef<CatalogIssue | null>(null);
@@ -40,6 +65,22 @@ export function useMoviesCatalog(enabled: boolean) {
   }, [homeIssue]);
 
   const loadHome = useCallback(async (force = false) => {
+    const cacheKey = `1|${DASHBOARD_TAB_ID}`;
+    if (!force) {
+      const cached = homeCache.get(cacheKey);
+      if (cached && Date.now() - cached.at < HOME_TTL_MS) {
+        homeAbortRef.current?.abort();
+        autoRetriesRef.current = 0;
+        setFeatured(cached.data.items || []);
+        setHomeLoadedOnce(true);
+        setHomeIssue(null);
+        setLoadingHome(false);
+        return;
+      }
+    }
+    homeAbortRef.current?.abort();
+    const controller = new AbortController();
+    homeAbortRef.current = controller;
     setLoadingHome(true);
     setHomeIssue(null);
     try {
@@ -49,12 +90,14 @@ export function useMoviesCatalog(enabled: boolean) {
       });
       if (force) params.set("force", "1");
       const res = await fetch(`/api/movies/home?${params.toString()}`, {
+        signal: controller.signal,
         cache: "no-store",
       });
       const data = (await res.json()) as MoviesHomeResponse & {
         error?: string;
         code?: string;
       };
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         setHomeIssue({
           message: data.error || "Could not load movies and series.",
@@ -62,16 +105,18 @@ export function useMoviesCatalog(enabled: boolean) {
         });
         return;
       }
+      cacheSet(homeCache, cacheKey, data, 6);
       autoRetriesRef.current = 0;
       setFeatured(data.items || []);
       setHomeLoadedOnce(true);
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setHomeIssue({
         message: "Server connection interrupted.",
         code: "OFFLINE",
       });
     } finally {
-      setLoadingHome(false);
+      if (!controller.signal.aborted) setLoadingHome(false);
     }
   }, []);
 
@@ -101,16 +146,38 @@ export function useMoviesCatalog(enabled: boolean) {
   }, [enabled, homeIssue, homeLoadedOnce, loadingHome, retryTick]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !searchEnabled) {
+      searchAbortRef.current?.abort();
+      loadMoreAbortRef.current?.abort();
+      setSearchResults([]);
+      setSearching(false);
+      setLoadingMoreSearch(false);
+      return;
+    }
     const trimmed = query.trim();
     searchAbortRef.current?.abort();
+    loadMoreAbortRef.current?.abort();
+    setLoadingMoreSearch(false);
     setSearchIssue(null);
+    const seq = ++searchSeqRef.current;
 
     if (!trimmed) {
       setSearchResults([]);
       setSearchPage(1);
       setHasMoreSearch(false);
       setTotalSearchCount(0);
+      setSearching(false);
+      return;
+    }
+
+    const cacheKey = `${trimmed.toLowerCase()}|1|${searchRefreshTick}`;
+    const cached = searchCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < SEARCH_TTL_MS) {
+      const items = cached.data.items || [];
+      setSearchResults(items);
+      setSearchPage(1);
+      setHasMoreSearch(Boolean(cached.data.hasMore));
+      setTotalSearchCount(cached.data.totalCount || items.length);
       setSearching(false);
       return;
     }
@@ -135,7 +202,7 @@ export function useMoviesCatalog(enabled: boolean) {
           error?: string;
           code?: string;
         };
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || seq !== searchSeqRef.current) return;
         if (!res.ok) {
           setSearchIssue({
             message: data.error || "Search unavailable.",
@@ -145,6 +212,7 @@ export function useMoviesCatalog(enabled: boolean) {
           setHasMoreSearch(false);
           return;
         }
+        cacheSet(searchCache, cacheKey, data, 30);
         const items = data.items || [];
         setSearchResults(items);
         setSearchPage(1);
@@ -152,6 +220,7 @@ export function useMoviesCatalog(enabled: boolean) {
         setTotalSearchCount(data.totalCount || items.length);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
+        if (seq !== searchSeqRef.current) return;
         setSearchIssue({
           message: "Could not complete search.",
           code: "SEARCH_ERROR",
@@ -161,18 +230,22 @@ export function useMoviesCatalog(enabled: boolean) {
           setSearching(false);
         }
       }
-    }, 340);
+    }, 280);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [enabled, query]);
+  }, [enabled, searchEnabled, query, searchRefreshTick]);
 
   const loadMoreSearch = useCallback(async () => {
     const trimmed = query.trim();
     if (!trimmed || loadingMoreSearch || !hasMoreSearch) return;
     const nextPage = searchPage + 1;
+    const seq = searchSeqRef.current;
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
     setLoadingMoreSearch(true);
     try {
       const params = new URLSearchParams({
@@ -181,11 +254,14 @@ export function useMoviesCatalog(enabled: boolean) {
         tab: DASHBOARD_TAB_ID,
       });
       const res = await fetch(`/api/movies/search?${params.toString()}`, {
+        signal: controller.signal,
         cache: "no-store",
       });
       const data = (await res.json()) as Partial<MoviesSearchResponse> & {
         error?: string;
       };
+      if (controller.signal.aborted || seq !== searchSeqRef.current) return;
+      if (queryRef.current.trim() !== trimmed) return;
       if (!res.ok) return;
       const incoming = data.items || [];
       setSearchResults((prev) => {
@@ -196,7 +272,12 @@ export function useMoviesCatalog(enabled: boolean) {
       setSearchPage(nextPage);
       setHasMoreSearch(Boolean(data.hasMore) && incoming.length > 0);
       if (data.totalCount) setTotalSearchCount(data.totalCount);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
     } finally {
+      // Always clear the spinner for this pagination attempt; a newer query
+      // resets it in its effect anyway, and clearing here prevents a sticky
+      // "Loading more…" state after an aborted page request.
       setLoadingMoreSearch(false);
     }
   }, [hasMoreSearch, loadingMoreSearch, query, searchPage]);
@@ -204,6 +285,17 @@ export function useMoviesCatalog(enabled: boolean) {
   const openItem = useCallback(async (sessionSlug: string, force = false) => {
     if (!sessionSlug) return;
     itemAbortRef.current?.abort();
+    if (!force) {
+      const cached = itemCache.get(sessionSlug);
+      if (cached && Date.now() - cached.at < ITEM_TTL_MS) {
+        setActiveSessionSlug(sessionSlug);
+        setActiveItem(cached.data);
+        setLoadingItem(false);
+        setItemIssue(null);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+    }
     const controller = new AbortController();
     itemAbortRef.current = controller;
 
@@ -234,6 +326,7 @@ export function useMoviesCatalog(enabled: boolean) {
         });
         return;
       }
+      cacheSet(itemCache, sessionSlug, data, 24);
       setActiveItem(data);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
@@ -259,9 +352,8 @@ export function useMoviesCatalog(enabled: boolean) {
     if (activeSessionSlug) {
       void openItem(activeSessionSlug, true);
     } else if (query.trim()) {
-      const current = query;
-      setQuery("");
-      window.setTimeout(() => setQuery(current), 0);
+      // One effect cycle: bump a tick instead of clearing/re-setting the query.
+      setSearchRefreshTick((n) => n + 1);
     } else {
       void loadHome(true);
     }
@@ -272,10 +364,18 @@ export function useMoviesCatalog(enabled: boolean) {
   // instant and does not force extra network work.
   const retryHome = useCallback(() => {
     autoRetriesRef.current = 0;
-    if (!issueRef.current) return;
+    // A failed live search shows its issue notice via onRefresh too; retry the
+    // search when home is healthy instead of doing nothing.
+    if (!issueRef.current) {
+      if (query.trim()) {
+        setSearchIssue(null);
+        setSearchRefreshTick((n) => n + 1);
+      }
+      return;
+    }
     setHomeIssue(null);
     void loadHome(true);
-  }, [loadHome]);
+  }, [loadHome, query]);
 
   return {
     featured,

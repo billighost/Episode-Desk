@@ -331,7 +331,7 @@ export async function downloadFilesFromTab(
                   }
                 }, 1800);
               }
-            }, 600);
+            }, 1200);
           }
         }
       });

@@ -450,7 +450,7 @@ kbd {
   --bg-surface: #232a2d;
   --bg-hollow: #2a3236;
   --bg-hollow-deep: #343d42;
-  --bg-glass: rgba(30, 36, 39, 0.86);
+  --bg-glass: rgba(30, 36, 39, 0.95);
 
   --ink-1: #e8e9e4;
   --ink-2: #a7b2ad;
@@ -483,8 +483,7 @@ kbd {
 }
 
 :root[data-theme="nocturne"] .firn-grain-layer {
-  opacity: 0.07;
-  mix-blend-mode: screen;
+  opacity: 0.05;
 }
 
 :root[data-theme="nocturne"] .drawer-backdrop {
@@ -521,12 +520,16 @@ kbd {
 }
 .queue-ambient-fill {
   display: block;
+  width: 100%;
   height: 100%;
   background: var(--celadon);
-  transition: width 0.35s ease;
+  transform-origin: left center;
+  transition: transform 0.35s ease;
 }
 .queue-ambient-fill.indeterminate {
   width: 40%;
+  transform: none;
+  transition: none;
   animation: queue-ambient-slide 1.4s ease-in-out infinite;
 }
 @keyframes queue-ambient-slide {
@@ -1302,12 +1305,19 @@ input[type="search"]::-ms-reveal {
   background: var(--celadon);
   border: 1.5px solid var(--bg-crust);
   box-sizing: content-box;
-  animation: peakPulse 2s ease-out infinite;
 }
-@keyframes peakPulse {
-  0% { box-shadow: 0 0 0 0 var(--celadon-ring); }
-  70% { box-shadow: 0 0 0 5px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
+.theater-nav-dot::after {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 50%;
+  border: 1.5px solid var(--celadon);
+  pointer-events: none;
+  animation: peakPulseRing 2s ease-out infinite;
+}
+@keyframes peakPulseRing {
+  0% { transform: scale(1); opacity: 0.55; }
+  70%, 100% { transform: scale(2.4); opacity: 0; }
 }
 .peak-spin { animation: peakSpin 0.9s linear infinite; }
 @keyframes peakSpin { to { transform: rotate(360deg); } }
@@ -1731,7 +1741,6 @@ input[type="search"]::-ms-reveal {
   border-radius: 50%;
   background: var(--celadon);
   box-shadow: 0 0 0 3px var(--celadon-soft);
-  animation: peakPulse 2s ease-out infinite;
 }
 .theater-pop-body {
   display: flex;

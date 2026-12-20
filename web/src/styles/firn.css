@@ -11,7 +11,7 @@
   --bg-surface: #efeae0;
   --bg-hollow: #dfd9cd;
   --bg-hollow-deep: #d2cbbe;
-  --bg-glass: rgba(246, 243, 236, 0.84);
+  --bg-glass: rgba(246, 243, 236, 0.94);
 
   --ink-1: #18201d;
   --ink-2: #54605b;
@@ -61,11 +61,13 @@ html, body {
   padding: 0;
 }
 
+html {
+  background-color: var(--bg-firn);
+}
+
 body {
   min-height: 100vh;
   background-color: var(--bg-firn);
-  background-image: var(--bg-firn-grad);
-  background-attachment: fixed;
   color: var(--ink-1);
   font-family: var(--font-sans);
   font-size: 14.5px;
@@ -73,6 +75,18 @@ body {
   -webkit-font-smoothing: antialiased;
   font-synthesis: none;
   overflow-x: hidden;
+}
+
+/* Fixed gradient painted on its own layer instead of background-attachment:
+   fixed, which forces a full-page repaint on every scroll frame. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--bg-firn);
+  background-image: var(--bg-firn-grad);
 }
 
 button, input, select {
@@ -114,7 +128,6 @@ a {
   pointer-events: none;
   z-index: 900;
   opacity: 0.05;
-  mix-blend-mode: multiply;
   background-repeat: repeat;
   background-size: 180px 180px;
 }
@@ -152,8 +165,6 @@ a {
 
 .firn-navbar.scrolled {
   background: var(--bg-glass);
-  backdrop-filter: blur(18px) saturate(130%);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
   border-bottom-color: var(--rule);
   box-shadow: 0 8px 26px -16px rgba(24, 32, 29, 0.14);
 }
@@ -445,7 +456,9 @@ a {
   flex-direction: column;
   align-items: center;
   transform-origin: center top;
-  will-change: transform, opacity;
+  transform: translate3d(0, calc(var(--scroll-progress, 0) * -18px), 0) scale(calc(1 - var(--scroll-progress, 0) * 0.08));
+  opacity: max(0, calc(1 - var(--scroll-progress, 0) * 1.45));
+  pointer-events: var(--hero-pointer, auto);
 }
 
 .hero-search-shell {
@@ -548,6 +561,21 @@ a {
   gap: 20px;
 }
 
+.releases-grid > *,
+.search-posters-grid > *,
+.continue-shelf-row > * {
+  content-visibility: auto;
+}
+.releases-grid > * {
+  contain-intrinsic-size: auto 240px;
+}
+.search-posters-grid > * {
+  contain-intrinsic-size: auto 340px;
+}
+.continue-shelf-row > * {
+  contain-intrinsic-size: auto 84px;
+}
+
 /* Search results: vertical poster cards for unmistakable visual selection */
 .search-posters-grid {
   display: grid;
@@ -629,9 +657,8 @@ a {
   letter-spacing: 0.03em;
   padding: 3px 8px;
   border-radius: var(--radius-sm);
-  background: rgba(24, 32, 29, 0.86);
+  background: rgba(24, 32, 29, 0.9);
   color: #f6f3ec;
-  backdrop-filter: blur(6px);
 }
 
 .dub-stamp {
@@ -704,14 +731,28 @@ a {
 }
 
 .skeleton-pulse {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-hollow);
+}
+
+.skeleton-pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
   background: linear-gradient(
     90deg,
-    var(--bg-hollow) 0%,
+    transparent 0%,
     var(--bg-surface) 50%,
-    var(--bg-hollow) 100%
+    transparent 100%
   );
-  background-size: 200% 100%;
-  animation: firnShimmer 1.5s ease-in-out infinite;
+  transform: translateX(-100%);
+  animation: firnShimmerSlide 1.5s ease-in-out infinite;
+}
+
+@keyframes firnShimmerSlide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
 
 @keyframes firnShimmer {
@@ -913,8 +954,6 @@ a {
   padding: 18px 20px;
   border-radius: var(--radius-lg);
   background: var(--bg-glass);
-  backdrop-filter: blur(16px) saturate(130%);
-  -webkit-backdrop-filter: blur(16px) saturate(130%);
   border: 1px solid var(--rule);
   box-shadow: var(--shadow-drift);
   margin-bottom: 24px;
@@ -1258,8 +1297,7 @@ a {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(24, 32, 29, 0.28);
-  backdrop-filter: blur(4px);
+  background: rgba(24, 32, 29, 0.32);
   animation: fadeIn 0.18s ease;
 }
 
@@ -1926,13 +1964,17 @@ a {
 
 .q-byte-fill {
   height: 100%;
+  width: 100%;
   border-radius: 99px;
   background: linear-gradient(90deg, var(--celadon), #2d877d);
-  transition: width 0.24s ease-out;
+  transform-origin: left center;
+  transition: transform 0.24s ease-out;
 }
 
 .q-byte-fill.indeterminate {
   width: 45%;
+  transform: none;
+  transition: none;
   background: linear-gradient(90deg, var(--celadon), #499f95, var(--celadon));
   background-size: 200% 100%;
   animation: firnShimmer 1.2s linear infinite;

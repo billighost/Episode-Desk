@@ -248,7 +248,18 @@ export function createPlayer(ctx) {
     scrubTime: 0,
     scrubSeq: 0,
     scrubTimer: 0,
+    scrubTimerUrl: "",
+    scrubPendingUrl: "",
+    scrubLoader: null,
     scrubShown: null,
+    cueKey: "",
+    overlayWakeAt: 0,
+    uiPausedSig: null,
+    uiMuteSig: null,
+    uiTransportSig: null,
+    uiProgressSig: null,
+    uiBufferedSig: null,
+    infoAbort: null,
     pdfViewer: null,
     cleaning: false,
     volume: clamp(Number(readStore(VOLUME_KEY, 1)), 0, 1),
@@ -405,12 +416,27 @@ export function createPlayer(ctx) {
   function cleanup() {
     P.cleaning = true;
     P.infoSeq += 1;
+    P.infoAbort?.abort();
+    P.infoAbort = null;
     P.subCatalogSeq += 1;
     clearTimeout(P.seekTimer);
     clearTimeout(P.overlayTimer);
     clearTimeout(P.scrubTimer);
     clearTimeout(P.hintTimer);
     clearTimeout(P.imageZoomTimer);
+    P.scrubTimerUrl = "";
+    P.scrubPendingUrl = "";
+    if (P.scrubLoader) {
+      P.scrubLoader.onload = null;
+      P.scrubLoader.onerror = null;
+    }
+    P.cueKey = "";
+    P.overlayWakeAt = 0;
+    P.uiPausedSig = null;
+    P.uiMuteSig = null;
+    P.uiTransportSig = null;
+    P.uiProgressSig = null;
+    P.uiBufferedSig = null;
     stopSlideshow();
     P.slideshow = false;
     P.slideshowStep = false;
@@ -637,6 +663,7 @@ export function createPlayer(ctx) {
     if (!selected) {
       cueOverlay.hidden = true;
       if (cueOverlay.childElementCount) cueOverlay.replaceChildren();
+      P.cueKey = "";
       return;
     }
     const idx = P.tracks.findIndex((t) => t.id === selected);
@@ -645,6 +672,7 @@ export function createPlayer(ctx) {
     if (!cues || !cues.length) {
       cueOverlay.hidden = true;
       if (cueOverlay.childElementCount) cueOverlay.replaceChildren();
+      P.cueKey = "";
       return;
     }
     const now = absTime();
@@ -676,9 +704,14 @@ export function createPlayer(ctx) {
     if (!lines.length) {
       cueOverlay.hidden = true;
       if (cueOverlay.childElementCount) cueOverlay.replaceChildren();
+      P.cueKey = "";
       return;
     }
-    cueOverlay.replaceChildren(...lines.map((line) => el("span", { class: "cue-line", text: line })));
+    const key = lines.join("\n");
+    if (key !== P.cueKey) {
+      P.cueKey = key;
+      cueOverlay.replaceChildren(...lines.map((line) => el("span", { class: "cue-line", text: line })));
+    }
     cueOverlay.hidden = false;
   }
 
@@ -697,19 +730,37 @@ export function createPlayer(ctx) {
 
   function wakeOverlay() {
     if (!canSeek()) return;
-    ui.classList.add("is-visible");
-    playerEl.classList.add("ui-visible");
-    scheduleOverlayHide();
+    const now = Date.now();
+    const visible = ui.classList.contains("is-visible");
+    if (!visible) {
+      ui.classList.add("is-visible");
+      playerEl.classList.add("ui-visible");
+      P.overlayWakeAt = now;
+      scheduleOverlayHide();
+      return;
+    }
+    // Pointer moves fire at 60-120 Hz; only reset the auto-hide timer a few
+    // times per second instead of on every move.
+    if (now - P.overlayWakeAt > 700) {
+      P.overlayWakeAt = now;
+      scheduleOverlayHide();
+    }
   }
 
   /* ---------------- seek bar ---------------- */
   function updateProgressVisual(cur, total) {
     const pct = total > 0 ? clamp((cur / total) * 100, 0, 100) : 0;
+    const pctKey = pct.toFixed(2);
+    const curText = fmtClock(cur);
+    const durText = fmtClock(total);
+    const sig = `${pctKey}|${curText}|${durText}`;
+    if (sig === P.uiProgressSig) return;
+    P.uiProgressSig = sig;
     progressEl.style.width = `${pct}%`;
     thumbEl.style.left = `${pct}%`;
     seek.setAttribute("aria-valuenow", String(Math.round(pct)));
-    curEl.textContent = fmtClock(cur);
-    durEl.textContent = fmtClock(total);
+    curEl.textContent = curText;
+    durEl.textContent = durText;
   }
 
   function updateBuffered() {
@@ -726,6 +777,9 @@ export function createPlayer(ctx) {
       const absEnd = shifted ? P.streamStart + end : end;
       pct = clamp((absEnd / total) * 100, 0, 100);
     }
+    const key = pct.toFixed(1);
+    if (key === P.uiBufferedSig) return;
+    P.uiBufferedSig = key;
     bufferedEl.style.width = `${pct}%`;
   }
 
@@ -737,6 +791,8 @@ export function createPlayer(ctx) {
     if (!canSeek()) return;
     const media = currentMedia();
     const paused = media ? media.paused : true;
+    if (P.uiPausedSig === paused) return;
+    P.uiPausedSig = paused;
     setHidden(icoPlay, !paused);
     setHidden(icoPause, paused);
     if (centerPlayPath) centerPlayPath.setAttribute("d", paused ? "M7 4.5v15l12-7.5Z" : "M6 4.5h4.2v15H6zM13.8 4.5h4.2v15h-4.2z");
@@ -752,13 +808,16 @@ export function createPlayer(ctx) {
     const muted = vol <= 0;
     const low = !muted && vol < 0.5;
     const high = !muted && vol >= 0.5;
+    const pct = Math.round(vol * 100);
+    const sig = `${muted}|${low}|${high}|${pct}`;
+    if (sig === P.uiMuteSig) return;
+    P.uiMuteSig = sig;
     if (icoVolMute) setHidden(icoVolMute, !muted);
     if (icoVolLow) setHidden(icoVolLow, !low);
     if (icoVolHigh) setHidden(icoVolHigh, !high);
     btnMute.setAttribute("aria-label", muted ? "Unmute" : "Mute");
     btnMute.title = muted ? "Unmute (M)" : "Mute (M)";
     btnMute.classList.toggle("is-active", muted);
-    const pct = Math.round(vol * 100);
     if (volFill) volFill.style.width = `${pct}%`;
     if (volThumb) volThumb.style.left = `${pct}%`;
     if (volPct) volPct.textContent = String(pct);
@@ -768,8 +827,27 @@ export function createPlayer(ctx) {
   }
 
   function updateTransportButtons() {
+    const audioPos = P.kind === "audio" ? P.playOrder.indexOf(P.index) : 0;
+    const sig = [
+      P.kind,
+      P.index,
+      P.list.length,
+      P.playOrder.length,
+      audioPos,
+      P.repeat,
+      P.shuffle,
+      P.speed,
+      P.audioIndex,
+      P.quality,
+      P.info?.audioStreams?.length || 0,
+      Boolean(P.info?.hasFfmpeg),
+      Boolean(currentEntry()?.native),
+      document.pictureInPictureEnabled,
+    ].join("|");
+    if (sig === P.uiTransportSig) return;
+    P.uiTransportSig = sig;
     if (P.kind === "audio") {
-      const pos = P.playOrder.indexOf(P.index);
+      const pos = audioPos;
       const last = P.playOrder.length - 1;
       btnPrev.disabled = P.playOrder.length < 2 ? true : P.repeat !== "all" && pos <= 0;
       btnNext.disabled = P.playOrder.length < 2 ? true : P.repeat !== "all" && pos >= last;
@@ -885,6 +963,9 @@ export function createPlayer(ctx) {
 
   function hideTip() {
     P.scrubSeq += 1;
+    P.scrubTimerUrl = "";
+    P.scrubPendingUrl = "";
+    clearTimeout(P.scrubTimer);
     tipEl.hidden = true;
     if (P.scrubShown) {
       P.scrubShown = null;
@@ -902,25 +983,36 @@ export function createPlayer(ctx) {
 
   function scheduleScrubFrame(entry, time) {
     if (!entry) return;
+    const t = Math.max(0.5, Math.round(time * 2) / 2);
+    const url = apiUrl("thumb", { root: rootOf(entry), rel: entry.rel, t });
+    if (P.scrubShown === url || P.scrubPendingUrl === url) return;
+    if (P.scrubTimerUrl === url && P.scrubTimer) return;
+    P.scrubTimerUrl = url;
     P.scrubSeq += 1;
     const seq = P.scrubSeq;
     clearTimeout(P.scrubTimer);
     P.scrubTimer = setTimeout(() => {
-      const t = Math.max(0.5, Math.round(time * 2) / 2);
-      const url = apiUrl("thumb", { root: rootOf(entry), rel: entry.rel, t });
-      const loader = new Image();
+      P.scrubTimer = 0;
+      if (seq !== P.scrubSeq) return;
+      // Reuse one off-screen loader image so the browser cancels the
+      // superseded request instead of piling up Image objects/connections.
+      if (!P.scrubLoader) P.scrubLoader = new Image();
+      const loader = P.scrubLoader;
+      P.scrubPendingUrl = url;
       loader.onload = () => {
         if (seq !== P.scrubSeq) return;
+        P.scrubPendingUrl = "";
         tipImg.src = url;
         tipImg.hidden = false;
         P.scrubShown = url;
       };
       loader.onerror = () => {
         if (seq !== P.scrubSeq) return;
+        P.scrubPendingUrl = "";
         tipImg.hidden = true;
       };
       loader.src = url;
-    }, 110);
+    }, 130);
   }
 
   function onSeekMove(e) {
@@ -1021,8 +1113,18 @@ export function createPlayer(ctx) {
       updateControls();
       if (P.menuOpen) buildMenu(P.menuOpen);
     };
-    if (cached) apply(cached);
-    fetch(apiUrl("info", { root: rootOf(entry), rel: entry.rel }), { cache: "no-store" })
+    // Metadata is cached per server-mtime upstream; skip the refetch entirely
+    // when this session already knows the file.
+    if (cached) {
+      P.infoAbort?.abort();
+      P.infoAbort = null;
+      apply(cached);
+      return;
+    }
+    P.infoAbort?.abort();
+    const controller = new AbortController();
+    P.infoAbort = controller;
+    fetch(apiUrl("info", { root: rootOf(entry), rel: entry.rel }), { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((info) => {
         if (!info) return;
@@ -1106,7 +1208,7 @@ export function createPlayer(ctx) {
     updateSub();
     updateControls();
     wakeOverlay();
-    renderDrawer();
+    if (P.drawerOpen) renderDrawer();
   }
 
   function audioStep(delta, { auto = false } = {}) {
@@ -1186,7 +1288,7 @@ export function createPlayer(ctx) {
       fetchInfo(entry);
       updateCaptionModes();
       wakeOverlay();
-      renderDrawer();
+      if (P.drawerOpen) renderDrawer();
     } else if (P.kind === "audio") {
       loadAudio(entry);
     } else if (P.kind === "image") {
@@ -1459,10 +1561,30 @@ export function createPlayer(ctx) {
     zoomImageBy(e.deltaY < 0 ? 1.15 : 1 / 1.15);
   }
 
+  let pdfStylesPromise = null;
+  function ensurePdfStyles() {
+    if (!pdfStylesPromise) {
+      if (document.querySelector('link[data-pdf-viewer-css="1"]')) {
+        pdfStylesPromise = Promise.resolve();
+      } else {
+        pdfStylesPromise = new Promise((resolve) => {
+          const link = document.createElement("link");
+          link.rel = "stylesheet";
+          link.href = "/theater/pdf-viewer.css";
+          link.dataset.pdfViewerCss = "1";
+          link.onload = () => resolve();
+          link.onerror = () => resolve();
+          document.head.append(link);
+        });
+      }
+    }
+    return pdfStylesPromise;
+  }
+
   async function openPdf(entry) {
     const url = apiUrl("file", { root: rootOf(entry), rel: entry.rel });
     try {
-      const mod = await import("./pdf-viewer.js");
+      const [mod] = await Promise.all([import("./pdf-viewer.js"), ensurePdfStyles()]);
       if (P.kind !== "pdf" || currentEntry() !== entry) return;
       if (!P.pdfViewer) {
         P.pdfViewer = mod.createPdfViewer(pdfBox, {

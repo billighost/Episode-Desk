@@ -13,6 +13,19 @@ interface UnifiedResponse {
   code?: string;
 }
 
+const UNIFIED_TTL_MS = 45_000;
+const unifiedCache = new Map<string, { at: number; data: UnifiedResponse }>();
+
+function cacheSet(key: string, data: UnifiedResponse) {
+  unifiedCache.delete(key);
+  unifiedCache.set(key, { at: Date.now(), data });
+  while (unifiedCache.size > 30) {
+    const oldest = unifiedCache.keys().next().value;
+    if (oldest === undefined) break;
+    unifiedCache.delete(oldest);
+  }
+}
+
 export function useUnifiedSearch(enabled: boolean, query: string) {
   const [animeResults, setAnimeResults] = useState<SearchAnimeItem[]>([]);
   const [movieResults, setMovieResults] = useState<MovieCatalogItem[]>([]);
@@ -24,18 +37,43 @@ export function useUnifiedSearch(enabled: boolean, query: string) {
   const [reloadTick, setReloadTick] = useState<number>(0);
 
   const abortRef = useRef<AbortController | null>(null);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
+  const queryRef = useRef<string>(query);
+  queryRef.current = query;
+  const seqRef = useRef(0);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      abortRef.current?.abort();
+      loadMoreAbortRef.current?.abort();
+      setSearching(false);
+      setLoadingMore(false);
+      return;
+    }
     const trimmed = query.trim();
     abortRef.current?.abort();
+    loadMoreAbortRef.current?.abort();
+    setLoadingMore(false);
     setIssue(null);
+    const seq = ++seqRef.current;
 
     if (!trimmed) {
       setAnimeResults([]);
       setMovieResults([]);
       setPage(1);
       setHasMoreMovies(false);
+      setSearching(false);
+      setLoadingMore(false);
+      return;
+    }
+
+    const cacheKey = `${trimmed.toLowerCase()}|1|${reloadTick}`;
+    const cached = unifiedCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < UNIFIED_TTL_MS) {
+      setAnimeResults(cached.data.anime || []);
+      setMovieResults(cached.data.movies || []);
+      setPage(1);
+      setHasMoreMovies(Boolean(cached.data.hasMoreMovies));
       setSearching(false);
       return;
     }
@@ -53,7 +91,7 @@ export function useUnifiedSearch(enabled: boolean, query: string) {
           cache: "no-store",
         });
         const data = (await res.json()) as UnifiedResponse;
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || seq !== seqRef.current) return;
         if (!res.ok) {
           setIssue({
             message: data.error || "Unified search unavailable.",
@@ -64,11 +102,13 @@ export function useUnifiedSearch(enabled: boolean, query: string) {
           setHasMoreMovies(false);
           return;
         }
+        cacheSet(cacheKey, data);
         setAnimeResults(data.anime || []);
         setMovieResults(data.movies || []);
         setHasMoreMovies(Boolean(data.hasMoreMovies));
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
+        if (seq !== seqRef.current) return;
         setIssue({
           message: "Could not complete unified search.",
           code: "SEARCH_ERROR",
@@ -78,7 +118,7 @@ export function useUnifiedSearch(enabled: boolean, query: string) {
           setSearching(false);
         }
       }
-    }, 360);
+    }, 280);
 
     return () => {
       window.clearTimeout(timer);
@@ -90,6 +130,10 @@ export function useUnifiedSearch(enabled: boolean, query: string) {
     const trimmed = query.trim();
     if (!trimmed || loadingMore || !hasMoreMovies) return;
     const nextPage = page + 1;
+    const seq = seqRef.current;
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
     setLoadingMore(true);
     try {
       const params = new URLSearchParams({
@@ -97,9 +141,12 @@ export function useUnifiedSearch(enabled: boolean, query: string) {
         page: String(nextPage),
       });
       const res = await fetch(`/api/search/unified?${params.toString()}`, {
+        signal: controller.signal,
         cache: "no-store",
       });
       const data = (await res.json()) as UnifiedResponse;
+      if (controller.signal.aborted || seq !== seqRef.current) return;
+      if (queryRef.current.trim() !== trimmed) return;
       if (!res.ok) return;
       const incoming = data.movies || [];
       setMovieResults((prev) => {
@@ -108,6 +155,8 @@ export function useUnifiedSearch(enabled: boolean, query: string) {
       });
       setPage(nextPage);
       setHasMoreMovies(Boolean(data.hasMoreMovies) && incoming.length > 0);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
     } finally {
       setLoadingMore(false);
     }

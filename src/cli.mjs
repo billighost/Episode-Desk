@@ -194,26 +194,32 @@ function subtitleSelections(raw) {
 async function runAnime(title, opts, signal, onProgress) {
   const episodes = parseEpisodes(opts.episodes || String(defaults.episode));
   if (!episodes.length) throw Error("Enter at least one episode.");
+  const session = createBraveSession();
   const files = [];
-  for (const episode of episodes) {
-    console.log(`\n▶ ${title} — Episode ${episode} (${opts.quality}p ${opts.audio})`);
-    const file = await runDownload(
-      {
-        title,
-        episode,
-        quality: opts.quality,
-        audio: opts.audio,
-        fallback: opts.fallback,
-      },
-      {
-        signal,
-        destination: path.join(opts.folder, title),
-        onStep: (_, text) => console.log("  " + text),
-        onProgress,
-      },
-    );
-    files.push(file);
-    console.log("  Saved " + file.path);
+  try {
+    for (const episode of episodes) {
+      console.log(`\n▶ ${title} — Episode ${episode} (${opts.quality}p ${opts.audio})`);
+      const file = await runDownload(
+        {
+          title,
+          episode,
+          quality: opts.quality,
+          audio: opts.audio,
+          fallback: opts.fallback,
+        },
+        {
+          signal,
+          braveSession: session,
+          destination: path.join(opts.folder, title),
+          onStep: (_, text) => console.log("  " + text),
+          onProgress,
+        },
+      );
+      files.push(file);
+      console.log("  Saved " + file.path);
+    }
+  } finally {
+    await session.disconnect().catch(() => {});
   }
   return files;
 }

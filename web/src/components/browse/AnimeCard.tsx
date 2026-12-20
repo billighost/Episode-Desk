@@ -9,7 +9,7 @@ interface ReleaseCardProps {
   onSelect: (session: string) => void;
 }
 
-export const ReleaseCard: React.FC<ReleaseCardProps> = ({
+const ReleaseCardInner: React.FC<ReleaseCardProps> = ({
   item,
   savedCount,
   onSelect,
@@ -53,7 +53,7 @@ interface SearchPosterCardProps {
   onSelect: (session: string) => void;
 }
 
-export const SearchPosterCard: React.FC<SearchPosterCardProps> = ({
+const SearchPosterCardInner: React.FC<SearchPosterCardProps> = ({
   item,
   savedCount,
   onSelect,
@@ -93,3 +93,6 @@ export const SearchPosterCard: React.FC<SearchPosterCardProps> = ({
     </button>
   );
 };
+
+export const ReleaseCard = React.memo(ReleaseCardInner);
+export const SearchPosterCard = React.memo(SearchPosterCardInner);

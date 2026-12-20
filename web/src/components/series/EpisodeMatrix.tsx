@@ -14,7 +14,115 @@ interface EpisodeMatrixProps {
 
 const CHUNK_SIZE = 100;
 
-export const EpisodeMatrix: React.FC<EpisodeMatrixProps> = ({
+interface EpisodeTileProps {
+  ep: EpisodeEntry;
+  idx: number;
+  tabbable: boolean;
+  isSelected: boolean;
+  isSaved: boolean;
+  isMissing: boolean;
+  onFocusIdx: (idx: number) => void;
+  onToggleEpisode: (epNumber: number, shiftKey: boolean) => void;
+  onDragPaintEpisode: (epNumber: number, mode: "add" | "remove") => void;
+  dragModeRef: React.MutableRefObject<"add" | "remove" | null>;
+  movedDuringDragRef: React.MutableRefObject<boolean>;
+}
+
+const EpisodeTile: React.FC<EpisodeTileProps> = React.memo(
+  ({
+    ep,
+    idx,
+    tabbable,
+    isSelected,
+    isSaved,
+    isMissing,
+    onFocusIdx,
+    onToggleEpisode,
+    onDragPaintEpisode,
+    dragModeRef,
+    movedDuringDragRef,
+  }) => {
+    if (ep.unaired) {
+      return (
+        <button
+          type="button"
+          data-ep-index={idx}
+          tabIndex={-1}
+          disabled
+          className="ep-tile is-unaired"
+          aria-disabled="true"
+          aria-label={`Episode ${ep.number}, not aired yet`}
+          title={`Episode ${ep.number} · Not aired yet`}
+        >
+          <span className="ep-tile-num" aria-hidden="true">
+            {String(ep.number).padStart(2, "0")}
+          </span>
+          <span className="ep-tile-sub" aria-hidden="true">
+            Unaired
+          </span>
+        </button>
+      );
+    }
+    return (
+      <button
+        type="button"
+        data-ep-index={idx}
+        tabIndex={tabbable ? 0 : -1}
+        className={`ep-tile ${isSaved ? "is-saved" : ""} ${
+          isMissing ? "is-missing" : ""
+        } ${isSelected ? "is-selected" : ""}`}
+        aria-pressed={isSelected}
+        aria-label={`Episode ${ep.number}${
+          isSaved ? ", saved" : isMissing ? ", missing" : ""
+        }${ep.hasDub ? ", has dub" : ""}${
+          ep.duration ? `, ${ep.duration}` : ""
+        }`}
+        onFocus={() => onFocusIdx(idx)}
+        onPointerEnter={() => {
+          if (!dragModeRef.current) return;
+          movedDuringDragRef.current = true;
+          onDragPaintEpisode(ep.number, dragModeRef.current);
+        }}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || e.shiftKey) return;
+          movedDuringDragRef.current = false;
+          dragModeRef.current = isSelected ? "remove" : "add";
+        }}
+        onClick={(e) => {
+          if (movedDuringDragRef.current) {
+            movedDuringDragRef.current = false;
+            return;
+          }
+          onToggleEpisode(ep.number, e.shiftKey);
+        }}
+        title={
+          isSaved
+            ? `Episode ${ep.number} · Saved${ep.duration ? ` · ${ep.duration}` : ""}`
+            : isMissing
+              ? `Episode ${ep.number} · Moved or missing — click to re-download`
+              : `Episode ${ep.number}${ep.duration ? ` · ${ep.duration}` : ""}`
+        }
+      >
+        <span className="ep-tile-num" aria-hidden="true">
+          {String(ep.number).padStart(2, "0")}
+        </span>
+        <span className="ep-tile-sub" aria-hidden="true">
+          {isSaved
+            ? "Saved"
+            : isMissing
+              ? "Missing"
+              : ep.duration
+                ? ep.duration
+                : ep.hasDub
+                  ? "Sub·Dub"
+                  : "EP"}
+        </span>
+      </button>
+    );
+  },
+);
+
+const EpisodeMatrixInner: React.FC<EpisodeMatrixProps> = ({
   episodes,
   selectedSet,
   savedSet,
@@ -152,6 +260,18 @@ export const EpisodeMatrix: React.FC<EpisodeMatrixProps> = ({
     [episodes, previewEp],
   );
 
+  const { availableCount, unairedCount, hasSnapshotData } = useMemo(() => {
+    let available = 0;
+    let unaired = 0;
+    let meta = false;
+    for (const e of episodes) {
+      if (e.unaired) unaired += 1;
+      else available += 1;
+      if (e.snapshot || e.duration || e.createdAt) meta = true;
+    }
+    return { availableCount: available, unairedCount: unaired, hasSnapshotData: meta };
+  }, [episodes]);
+
   // The single roving tab stop must always land on a selectable tile.
   const effectiveFocus = useMemo(() => {
     if (!visibleEpisodes.length) return 0;
@@ -164,7 +284,7 @@ export const EpisodeMatrix: React.FC<EpisodeMatrixProps> = ({
 
   return (
     <div className="episode-matrix-wrap">
-      {(useChunks || episodes.some((e) => e.snapshot || e.duration || e.createdAt)) && (
+      {(useChunks || hasSnapshotData) && (
         <div className="episode-matrix-toolbar">
           {useChunks && (
             <div
@@ -199,7 +319,7 @@ export const EpisodeMatrix: React.FC<EpisodeMatrixProps> = ({
               })}
             </div>
           )}
-          {episodes.some((e) => e.snapshot || e.duration || e.createdAt) && (
+          {hasSnapshotData && (
             <div className="seg-control episode-view-toggle" role="group" aria-label="Episode view">
               <button
                 type="button"
@@ -226,7 +346,7 @@ export const EpisodeMatrix: React.FC<EpisodeMatrixProps> = ({
         <div
           className="episode-matrix-grid"
           role="group"
-          aria-label={`Episodes, ${episodes.filter((e) => !e.unaired).length} available${episodes.some((e) => e.unaired) ? `, ${episodes.filter((e) => e.unaired).length} not aired` : ""}`}
+          aria-label={`Episodes, ${availableCount} available${unairedCount ? `, ${unairedCount} not aired` : ""}`}
           ref={gridRef}
           onKeyDown={onGridKeyDown}
           onContextMenu={(e) => {
@@ -238,86 +358,21 @@ export const EpisodeMatrix: React.FC<EpisodeMatrixProps> = ({
             const isSelected = !isUnaired && selectedSet.has(ep.number);
             const isSaved = savedSet.has(ep.number);
             const isMissing = !isSaved && Boolean(missingSet?.has(ep.number));
-
-            if (isUnaired) {
-              return (
-                <button
-                  key={ep.number}
-                  type="button"
-                  data-ep-index={idx}
-                  tabIndex={-1}
-                  disabled
-                  className="ep-tile is-unaired"
-                  aria-disabled="true"
-                  aria-label={`Episode ${ep.number}, not aired yet`}
-                  title={`Episode ${ep.number} · Not aired yet`}
-                >
-                  <span className="ep-tile-num" aria-hidden="true">
-                    {String(ep.number).padStart(2, "0")}
-                  </span>
-                  <span className="ep-tile-sub" aria-hidden="true">
-                    Unaired
-                  </span>
-                </button>
-              );
-            }
-
             return (
-              <button
+              <EpisodeTile
                 key={ep.number}
-                type="button"
-                data-ep-index={idx}
-                tabIndex={idx === effectiveFocus ? 0 : -1}
-                className={`ep-tile ${isSaved ? "is-saved" : ""} ${
-                  isMissing ? "is-missing" : ""
-                } ${isSelected ? "is-selected" : ""}`}
-                aria-pressed={isSelected}
-                aria-label={`Episode ${ep.number}${
-                  isSaved ? ", saved" : isMissing ? ", missing" : ""
-                }${ep.hasDub ? ", has dub" : ""}${
-                  ep.duration ? `, ${ep.duration}` : ""
-                }`}
-                onFocus={() => setFocusIdx(idx)}
-                onPointerEnter={() => {
-                  if (!dragModeRef.current) return;
-                  movedDuringDragRef.current = true;
-                  onDragPaintEpisode(ep.number, dragModeRef.current);
-                }}
-                onPointerDown={(e) => {
-                  if (e.button !== 0 || e.shiftKey) return;
-                  movedDuringDragRef.current = false;
-                  dragModeRef.current = isSelected ? "remove" : "add";
-                }}
-                onClick={(e) => {
-                  if (movedDuringDragRef.current) {
-                    movedDuringDragRef.current = false;
-                    return;
-                  }
-                  onToggleEpisode(ep.number, e.shiftKey);
-                }}
-                title={
-                  isSaved
-                    ? `Episode ${ep.number} · Saved${ep.duration ? ` · ${ep.duration}` : ""}`
-                    : isMissing
-                      ? `Episode ${ep.number} · Moved or missing — click to re-download`
-                      : `Episode ${ep.number}${ep.duration ? ` · ${ep.duration}` : ""}`
-                }
-              >
-                <span className="ep-tile-num" aria-hidden="true">
-                  {String(ep.number).padStart(2, "0")}
-                </span>
-                <span className="ep-tile-sub" aria-hidden="true">
-                  {isSaved
-                    ? "Saved"
-                    : isMissing
-                      ? "Missing"
-                      : ep.duration
-                        ? ep.duration
-                        : ep.hasDub
-                          ? "Sub·Dub"
-                          : "EP"}
-                </span>
-              </button>
+                ep={ep}
+                idx={idx}
+                tabbable={idx === effectiveFocus}
+                isSelected={isSelected}
+                isSaved={isSaved}
+                isMissing={isMissing}
+                onFocusIdx={setFocusIdx}
+                onToggleEpisode={onToggleEpisode}
+                onDragPaintEpisode={onDragPaintEpisode}
+                dragModeRef={dragModeRef}
+                movedDuringDragRef={movedDuringDragRef}
+              />
             );
           })}
         </div>
@@ -423,3 +478,5 @@ export const EpisodeMatrix: React.FC<EpisodeMatrixProps> = ({
     </div>
   );
 };
+
+export const EpisodeMatrix = React.memo(EpisodeMatrixInner);

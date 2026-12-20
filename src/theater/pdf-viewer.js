@@ -567,9 +567,11 @@ export function createPdfViewer(container, { onError } = {}) {
             if (!Number.isFinite(pageNumber)) continue;
             if (entry.isIntersecting) {
               visiblePages.add(pageNumber);
+              entry.target.classList.add("pdfv-is-visible");
               renderPage(pageNumber);
             } else {
               visiblePages.delete(pageNumber);
+              entry.target.classList.remove("pdfv-is-visible");
             }
           }
         },
@@ -672,6 +674,9 @@ export function createPdfViewer(container, { onError } = {}) {
     const canvas = slot.canvas;
     canvas.width = pixelWidth;
     canvas.height = pixelHeight;
+    // Create the 2D context lazily: building 500 page placeholders no longer
+    // allocates 1,000 canvas contexts up front.
+    if (!slot.ctx) slot.ctx = canvas.getContext("2d");
 
     const viewport = page.getViewport({ scale, rotation: effectiveRotation(page) });
     const renderParams = { canvasContext: slot.ctx, viewport };
@@ -755,6 +760,7 @@ export function createPdfViewer(container, { onError } = {}) {
     );
     thumb.canvas.width = Math.max(1, Math.floor(cssWidth * pixelRatio));
     thumb.canvas.height = Math.max(1, Math.floor(cssHeight * pixelRatio));
+    if (!thumb.ctx) thumb.ctx = thumb.canvas.getContext("2d");
     const viewport = page.getViewport({
       scale: cssWidth / dims.width,
       rotation: effectiveRotation(page),
@@ -788,8 +794,8 @@ export function createPdfViewer(container, { onError } = {}) {
     }
   }
 
-  async function primePageDims(expectedDocGen, expectedGeneration) {
-    for (let n = 2; n <= pageCount; n += 1) {
+  async function primePageDims(expectedDocGen, expectedGeneration, maxPages = 3) {
+    for (let n = 2; n <= Math.min(pageCount, maxPages + 1); n += 1) {
       if (destroyed || docGen !== expectedDocGen || generation !== expectedGeneration) return;
       try {
         const page = await getPageProxy(n);
@@ -842,7 +848,7 @@ export function createPdfViewer(container, { onError } = {}) {
         index: n,
         el,
         canvas,
-        ctx: canvas.getContext("2d"),
+        ctx: null,
         renderedEpoch: -1,
         renderingEpoch: -1,
         activeTask: null,
@@ -871,7 +877,7 @@ export function createPdfViewer(container, { onError } = {}) {
         el: button,
         frame,
         canvas: thumbCanvas,
-        ctx: thumbCanvas.getContext("2d"),
+        ctx: null,
         renderedThumbEpoch: -1,
         renderingThumbEpoch: -1,
         activeTask: null,
@@ -1271,7 +1277,8 @@ export function createPdfViewer(container, { onError } = {}) {
         cMapPacked: true,
         standardFontDataUrl: PDFJS_STANDARD_FONTS_URL,
         isEvalSupported: false,
-        disableAutoFetch: false,
+        disableAutoFetch: true,
+        rangeChunkSize: 256 * 1024,
         withCredentials: false,
       });
       loadingTask = task;

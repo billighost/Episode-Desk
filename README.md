@@ -1,90 +1,394 @@
+<div align="center">
+
 # Episode Desk
 
-Episode Desk is a local React download studio for **Anime** (AnimePahe) and **Movies & Series** (VideoDownloader). Switch between the **Anime** and **Movies & Series** tabs at the top of the studio to search, inspect seasons or standalone films, choose resolution and companion subtitle languages, and queue silent background downloads into per-title subfolders with clean human-readable names (for example `Hunter x Hunter (2011) - Episode 1 (1080p Sub).mp4`, `Breaking Bad - Season 5 Episode 1 (720p).mp4` + `Breaking Bad - Season 5 Episode 1 (720p).Español.srt`, and `Titanic (720p).mp4` + `Titanic (720p).English.srt`).
+### ❄ Firn Theater · the self-hosted anime & movie download studio with a built-in Wi-Fi cinema
 
-## Start the app
+<p>
+  <img src="public/icons/icon-192.png" width="88" height="88" alt="Episode Desk icon" />
+  &nbsp;&nbsp;
+  <img src="public/icons/maskable-192.png" width="88" height="88" alt="Firn Theater icon" />
+  &nbsp;&nbsp;
+  <img src="public/icons/icon-96.png" width="64" height="64" alt="Episode Desk mark" />
+</p>
 
-Install Brave and Node.js 22.12 or newer. Extract the ZIP and open a terminal in the episode-desk folder, alongside package.json. Run:
+**Search · Queue · Download silently · Save cleanly · Stream to every TV in the house**
+
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.12-3c873a?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)](https://react.dev/)
+[![Brave](https://img.shields.io/badge/Brave-CDP%20powered-fb542b?logo=brave&logoColor=white)](https://brave.com/)
+[![PWA](https://img.shields.io/badge/PWA-installable-1f665e)](https://web.dev/progressive-web-apps/)
+[![Third-party notices](https://img.shields.io/badge/notices-OFL%20%C2%B7%20MIT%20%C2%B7%20ISC%20%C2%B7%20Apache-2.0-6f6f6f)](#-licence--artwork)
+[![Status](https://img.shields.io/badge/status-v3.0.0%20Firn%20Archive-18201d)](#)
+
+</div>
+
+---
+
+Episode Desk is a **local-first download studio** for **Anime** (AnimePahe) and **Movies & Series** (VideoDownloader), wrapped in a crisp, tactile *Firn Archive* interface — compressed snow-sand `#EAE5DC`, dry crust `#F6F3EC`, Hiba cedar ink `#18201D` and glacial celadon `#1F665E` — with a matching **Nocturne** dark side.
+
+It drives your own signed-in Brave session over the DevTools protocol to queue episodes, pick exact qualities and audio tracks, download in parallel chunks or through the browser's silent download staging, then saves human-readable files into tidy `Title/` folders. And when the download finishes, turn on **Wi-Fi Theater** and your phone, tablet or TV becomes the projector — PIN-gated, QR-paired, and able to play virtually anything with ffmpeg.
+
+> **Why it is different**
+> - **Zero cloud.** Queue, library and preferences live in a local JSON file on your PC; media never leaves your PC or LAN.
+> - **Silent downloads.** A private background tab + `Browser.setDownloadBehavior` staging means no Save-As dialog, no focus stealing, no Explorer pop-ups.
+> - **Fast by design.** Parallel 8/16-connection chunk engine, prefetched next episode, resumable sidecars, in-memory/disk caches, incremental rendering and a 1 s-GOP transcode pipeline.
+> - **Gorgeous in both places.** A bespoke React desk and a dependency-free vanilla-ESM theater with custom TV player, image viewer and PDF reader.
+
+---
+
+## ✨ Table of contents
+
+- [Features at a glance](#-features-at-a-glance)
+- [Design language](#-design-language)
+- [Quick start](#-quick-start)
+- [Connect Brave](#-connect-brave)
+- [Downloading anime](#-downloading-anime)
+- [Downloading movies & series](#-downloading-movies--series)
+- [The download manager](#-the-download-manager)
+- [Preferences & library](#-preferences--library)
+- [Wi-Fi Theater (Firn Theater)](#-wi-fi-theater-firn-theater)
+- [Keyboard shortcuts](#-keyboard-shortcuts)
+- [Command line](#-command-line)
+- [Architecture](#-architecture)
+- [Performance notes](#-performance-notes)
+- [Testing & verification](#-testing--verification)
+- [Troubleshooting](#-troubleshooting)
+- [Licence & artwork](#-licence--artwork)
+
+---
+
+## ❄ Features at a glance
+
+### 📥 Download studio
+
+| | |
+|---|---|
+| **Two providers, one rail** | **Anime**, **Movies & Series**, and **All** unified search in the top rail. Smart title normalization, mirror failover across AnimePahe TLDs, and automatic quality probing. |
+| **Smart cataloguing** | Animated hero search, debounced live search, recent searches, movies typeahead suggestions, direct BFF fast-path (<200 ms when warm), and stale-while-revalidate home caches. |
+| **Episode matrix** | Chunked episode tiles with click, drag-paint selection, Shift-range, type a range (`1-12, 15`), **All / Unsaved** quick picks, saved & missing badges, and **unaired** episodes clearly disabled. |
+| **Quality & audio** | Resolution pills (1080p / 720p / 480p / 360p) with unavailable options disabled, **Subtitled / English dub** audio, and lower-quality fallback control. |
+| **Subtitles** | Default language (English, Español, Français, Português, Deutsch, Italiano, Arabic, हिन्दी, Indonesian, 日本語, 中文, or none) with either **Sidecar .srt** (WebVTT auto-converted, BOM-free) or lossless **Embed in .mkv** via ffmpeg `-c copy`. |
+| **Movies & seasons** | Multi-season queueing (`Queue 2 Seasons (24 ep)`), VIP/missing resolution detection, standalone films, and optional multi-language subtitle packs. |
+| **Watch for new episodes** | Turn on **Watch for new episodes** on a series page and Episode Desk checks the airing feed every 10 minutes, auto-queueing newly aired episodes while the desk is open. |
+| **Smart URL paste** | Paste an AnimePahe or VideoDownloader URL into the search box to jump straight to the series or query. |
+
+### ⚡ The download manager
+
+| | |
+|---|---|
+| **Parallel chunk engine** | `src/fast-download.mjs` probes `Range` support, splits files into multiple MB chunks, and downloads over **8 (Balanced)** or **16 (Turbo)** connections with per-chunk retries, stall watchdogs, and byte-exact resume sidecars. |
+| **Prefetch** | While episode *N* downloads, episode *N+1* is pre-staged in a separate background tab right up to the final download click, so the next job starts instantly. |
+| **Silent staging** | Brave's `Browser.setDownloadBehavior` writes directly to a private temp folder; no Save-As dialog. |
+| **Live telemetry** | Real-time SSE progress: bytes, speed, ETA, and chunk pips (`done / total chunks`, active connections) on every queue row. |
+| **Resilience** | Stall watchdog + auto-retry, disk-space preflight (`statfs`), missing-file reconciliation, one-click **Resume interrupted**, library **Scan** importer, and `Import` fallback. |
+| **Bandwidth controls** | Global bandwidth cap (Unlimited / 5 / 2 / 1 MB/s), acceleration mode (Off 1 stream / Balanced 8 / Turbo 16) and terminal progress for the CLI. |
+| **Batch actions** | Pause / resume queue, drag-to-reorder (or move up/down/top), cancel, retry, clear done & cancelled, sleep/notify when the batch drains, desktop notifications. |
+| **Library extras** | Saved tab grouped by show, per-episode **Preview in Firn Theater**, write a gapless `.m3u8` playlist for VLC/MPV, open in default player, show in Explorer, copy path, re-download missing, and **Clean up watched**. |
+
+### 📺 Wi-Fi Theater — *Firn Theater*
+
+Run on port `4318` (ephemeral fallback), gated by a **4-digit PIN** and a QR pairing card, built with **zero frontend dependencies** (vanilla ES modules). Point any phone, tablet, Android TV or browser at it — or install it as a PWA.
+
+- **Continue watching** shelf with progress bars, **Mark watched / unwatched**, and automatic resume positions stored per device.
+- **Custom TV player** for video and music: big play/pause, −10 s/+10 s, drag-scrub seek bar with desktop hover-preview thumbnails, speed (0.5×–2×), subtitle menu (sidecars + embedded text tracks, size/background/position), audio-track picker, **data-saver** 480p mode, PiP, fullscreen, bespoke glass volume control, and an Episodes / Playlist drawer.
+- **Remote / D-pad friendly**: arrows seek & step episodes, Enter/Space toggles playback, digits 0–9 jump to a percentage, `F` fullscreen, `M` mute, `C` captions, `P` PiP, `Esc`/Backspace closes menus → drawer → player. Media keys work too.
+- **Plays almost everything**: broad containers (MKV, AVI, WMV, FLV, MPEG‑TS/M2TS/AVCHD, HEVC/H.265, 10‑bit H.264, …) are **remuxed** losslessly or **transcoded** to H.264/AAC with hardware-encoder detection (NVENC, QSV, AMF, VideoToolbox) and automatic software fallback. Non-native audio (WMA, AIFF, ALAC, APE, MKA, …) converts to AAC.
+- **Subtitles**: sidecars and embedded tracks, **Add subtitle** picker that accepts `.srt`/`.vtt` from the current device or browses every subtitle in the share, plus persistent per-episode picks.
+- **Image viewer**: zoom, pan, rotate, slideshow, Gallery drawer, dimensions, and server-side TIFF/HEIC → JPEG conversion.
+- **PDF viewer** on locally served PDF.js: page thumbnails, zoom/fit, rotate, page navigation, fullscreen.
+- **Folder → Download as ZIP**: streaming store-only ZIP with ZIP64 support for huge seasons.
+- **Cross-folder search** with kind filters (All / Videos / Images / Audio / PDF) and smart views **All videos**, **All images**, **Recently added**, with hard scan budgets.
+- **Big folders**: server-side pagination + incremental rendering on a virtual sentinel.
+- **Kiosk privacy**: auto-lock after 15/30/60 min idle (or Off), connected-device list with **Revoke**, and PIN rotation — all controlled from the desk's Settings drawer.
+
+### 🧊 Desk polish
+
+- Responsive sticky navbar whose search drops into its own full-width row at ≤1200 px, with recent searches and typeahead.
+- Hovering/focusing the theater button reveals a live **QR + LAN URL + PIN** popover with copy/open actions.
+- Native **Add folder** chooser powered by a persistent PowerShell helper started on listen, so the Windows dialog appears instantly.
+- Installable PWA for both the desk and the theater with the full **Firn icon set**, manifests, service workers, and a branded boot splash.
+- **Firn** (light) and **Nocturne** (dark) themes; keyboard-first navigation with a `?` shortcut sheet.
+
+---
+
+## 🎨 Design language
+
+Episode Desk v3 wears the **Firn Archive** design system — a tactile, paper-and-snow language built around:
+
+| Token | Value | Role |
+|---|---|---|
+| Snow-sand | `#EAE5DC` | page field |
+| Dry crust | `#F6F3EC` | raised cards & surfaces |
+| Sanded hollow | `#DFD9CD` / `#DED8CC` | inset wells |
+| Hiba cedar ink | `#18201D` | primary text |
+| Glacial celadon | `#1F665E` | accent & primary actions |
+| Nocturne | deep slate | optional dark side |
+
+Typography pairs **Fraunces** (display) with **DM Sans** (UI) and **IBM Plex Mono** (technical labels), bundled locally — no Google Fonts request at runtime. The repo also carries `public/harbor.jpg`, an original 1800×600 harbor illustration. Explore three interactive theme explorations in [`design-systems.html`](design-systems.html).
+
+---
+
+## 🚀 Quick start
+
+**Requirements:** Windows 10/11 (primary), **Brave** (or Edge/Chrome/Vivaldi), **Node.js 22.12+**, and optionally **ffmpeg** on `PATH` for `.mkv` muxing and theater conversions.
 
 ```sh
+git clone https://github.com/billighost/Episode-Desk.git
+cd Episode-Desk
 npm ci
 npm start
 ```
 
-Open **http://127.0.0.1:4317** in your usual, non-private Brave window. Keep the terminal open while downloading. Ctrl+C stops the server. The ZIP includes the built interface. After changing the React source, run `npm run build`.
+Open **http://127.0.0.1:4317** in the Brave window you want Episode Desk to drive. Keep the terminal open while downloading; **Ctrl + C** stops the server.
 
-## Use your regular Brave profile
+> The repo ships the built UI in `public/`. After editing `web/src`, rebuild with `npm run build` (esbuild → `public/desk.js`, `public/desk.css`, `public/index.html`).
 
-Leave **Browser mode** set to **My Brave profile · new window**. Add your episode and click **Open AnimePahe in a new window** in the queue. Brave opens the site in a new window from the current profile. If Brave blocks it, allow pop-ups for the local dashboard and click again. Open the dashboard in the specific Brave profile you want the site to use. If the site shows a human verification prompt, complete it yourself. Cloudflare can request a fresh check even in a previously verified profile.
+**Ports & environment**
 
-Find the episode, choose your audio and resolution, and finish the download in that window. Return to Episode Desk and use **Choose the finished video** to copy it into the configured library folder. The next waiting episode is then ready. For a batch you can keep using the existing site window. Imported files are labeled as imported since their resolution and audio are not independently verified.
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `4317` | Desk dashboard port |
+| `BRAVE_PATH` / `BRAVE_USER_DATA_DIR` | auto-detected | Browser executable / profile dir containing `DevToolsActivePort` |
+| `FFMPEG_PATH` | `ffmpeg` | ffmpeg binary |
+| `TEST_PORT` / `TEST_OUTPUT` | `4352` / temp | Used by verification scripts |
 
-For **Current Brave session · automated**, open `brave://inspect/#remote-debugging` in your usual Brave window and enable **Allow remote debugging for this browser instance**. In that same window, open the dashboard, select the automated mode and add an episode. Choose **Allow** if Brave asks to connect. You can save this mode as your default in **Preferences**.
+---
 
-Episode Desk opens a work tab beside the dashboard and reuses your signed-in session. When the episode finishes or you cancel it, Episode Desk closes the tabs it opened for that episode. Keep the dashboard open for a batch. On Windows, Episode Desk confirms **Save** in the episode's file dialog using Brave's suggested filename and folder, then copies the video to your library. If a dialog needs a different filename or asks to replace an existing file, you can handle it in Brave.
+## 🔌 Connect Brave
 
-To upgrade from an earlier release, stop the old server with Ctrl+C, extract this version into a new folder, and run the two setup commands there. The existing library and queue use the same local state file.
+Episode Desk automates **your own signed-in browser profile** over CDP — no separate credentials, no scraping cookies.
 
-## Queue a batch
+1. Open `brave://inspect/#remote-debugging` in your usual Brave window.
+2. Enable **Allow remote debugging for this browser instance**.
+3. Open `http://127.0.0.1:4317` in the same browser and click **Connect** / add your first title. If Brave shows an **Allow** prompt, accept it once.
+4. Episode Desk keeps **one silent background tab** for dashboard work and reuses the session, deduplicating in-flight CDP connections so the prompt only appears once.
 
-1. In **Studio**, enter the series title. Include the year in parentheses to distinguish editions.
-2. Choose **Single** for one episode or **Bulk** for a range or list. For example, **51–54, 58, 60** queues six episodes in that order. Repeated numbers are removed. Each batch accepts up to 500 episodes.
-3. Set your preferred resolution and audio track. **Subtitled** selects options without the site's English dub tag. **English dub** selects a marked dub. **Allow lower quality** chooses the next available lower resolution for the same track. Turn it off to require your exact selection.
-4. Click **Add to queue**. The first episode starts immediately unless the queue is paused.
+Episode Desk auto-detects **Brave, Microsoft Edge, Google Chrome and Vivaldi** on Windows/macOS/Linux, and can also launch Brave for you if the remote-debugging port isn't open yet.
 
-In automated mode, Episode Desk finds the requested edition in the search results and reuses the verified series catalogue for consecutive episodes in that Brave session. It follows episode-list pagination, opens the matching episode, waits for Continue to unlock, and clicks the download button on Kwik. Complete any human verification in the Brave window. A hard site block ends the current attempt and pauses remaining episodes.
+> If the target site presents a human-verification challenge, complete it in the browser window; Episode Desk pauses the job, marks the row **Verify in Brave**, and resumes automatically when you're done.
 
-**Pause queue** lets the current episode finish. Use the episode's cancel control to stop it immediately. Move waiting episodes up or down, remove an entry, or retry a failed episode. After correcting a problem on a paused queue, click **Retry** and **Resume queue**.
+---
 
-## Preferences and library
+## 📥 Downloading anime
 
-Set default resolution, audio, quality fallback, download folder, series subfolders, and what to do after a failure in **Preferences**. Changes apply to newly added episodes. The default destination is **Downloads/Episode Desk** under your home folder. Existing files are preserved by numbering new copies.
+1. Pick **Anime** (or **All**) in the rail, search for the series and open its page. Include the year (`Hunter x Hunter (2011)`) to separate editions.
+2. Choose episodes in the matrix — click, drag across, Shift-click a range, type `1-12, 15`, or hit **All**. Unaired episodes are disabled automatically.
+3. Pick **Resolution**, **Audio track** (Subtitled / English dub) and whether lower quality may be used as a fallback.
+4. Click **Download N episodes**. The first starts immediately unless the queue is paused.
 
-The queue, saved-file list, and preferences persist locally in the Episode Desk application data folder. Waiting episodes resume on your command after restarting the app. Library entries show the saved filename path and offer a browser download of another copy. If a file has been moved manually, use its new location in your file manager.
+While a job runs, Episode Desk finds the requested edition, follows episode pagination, opens the matching episode, waits for Continue to unlock, and clicks the Kwik download button. Supported by the **prefetch** stage, the next queued episode is already parked at its download button.
 
-## Command line
+---
+
+## 🎬 Downloading movies & series
+
+Open the **Movies & Series** rail and pick a title. Series pages show season tabs and a **Multi-season queue** selector; films show a single **Download movie** action.
+
+- Unavailable (VIP or missing) resolutions are visibly disabled and skipped.
+- Choose your **Default movies & series subtitle** language(s) and whether to embed them in `.mkv`.
+- Direct signed-URL downloads use the parallel chunk engine with live speed/ETA/chunk telemetry.
+
+---
+
+## ⚡ The download manager
+
+Episode Desk v3 ships a real download manager, not a single stream:
+
+- **Parallel Range engine** — `src/fast-download.mjs` probes `Content-Range`, plans balanced chunks, fetches them concurrently, retries transient failures, aborts stalled chunks, and resumes from a `.part.json` chunk map.
+- **Telemetry** — queue rows show received/total bytes, speed, ETA, and chunk pips with active connection count.
+- **Prefetch** — the next anime episode is staged on a separate background tab and handed over when the current episode completes (invalidated on pause, cancel, reorder or remove).
+- **Integrity** — files land in a temporary `.partial-*` folder first, are verified as real MP4/Matroska containers, then moved into place. Existing files are preserved by numbering new copies (`… (2).mp4`).
+- **Clean names** — e.g. `Hunter x Hunter (2011) - Episode 1 (1080p Sub).mp4`, `Breaking Bad - Season 5 Episode 1 (720p).mp4`, `Breaking Bad - Season 5 Episode 1 (720p).Español.srt`, `Titanic (720p).mp4` + `Titanic (720p).English.srt`, or a remuxed `.mkv` when embedding subtitles.
+
+---
+
+## ⚙️ Preferences & library
+
+Open **Settings** (the gear or `S`) to tune everything; changes are debounced and saved to the local state file.
+
+- **Episode Desk folder** — destination root (default `Downloads/Episode Desk`) with live path preview and free-space pill.
+- **Default resolution** (1080p / 720p / 480p / 360p), **Default anime audio** (Subtitled / English dub), **Default movies & series subtitle**, **Subtitle container** (Sidecar .srt / Embed in .mkv).
+- **Lower-quality fallback**, **On episode error** (Pause queue / Continue), **Desktop notifications**, **Bandwidth cap**, **Download acceleration** (Off / Balanced · 8 / Turbo · 16), **When the queue finishes** (Stay / Notify / Sleep PC).
+- **Theme** — **Firn** (light) or **Nocturne** (dark).
+- **Wi-Fi theater** — on/off, **Allow access** (approved folders or everything on this PC), QR pairing, PIN rotation, **Auto-lock**, and connected devices with **Revoke**.
+- **Library tools** — **Scan** imports pre-existing organised files from the library folder; **Clean up watched** removes watched media; **Resume interrupted** re-queues jobs left by a hard shutdown.
+
+State is persisted to `%LOCALAPPDATA%\episode-desk\queue-v2.json` on Windows (`~/.local/share/episode-desk/queue-v2.json` on Linux). The queue, saved library, watchlist and preferences survive restarts; waiting episodes resume on your command.
+
+---
+
+## 📺 Wi-Fi Theater (Firn Theater)
+
+1. Open **Settings → Wi-Fi theater** and flip the switch **On**.
+2. Choose what the theater can see: **Allow access** → the **Episode Desk library** plus any **Add folder** roots, or **everything on this PC**.
+3. Scan the **QR code** (or open the LAN URL and enter the 4-digit **PIN**) on any device on the same Wi-Fi.
+4. Browse folders with real folder mosaics, open videos, images, audio and PDFs, and hit **Continue watching** to resume.
+
+The theater is a separate, self-contained server under `src/theater/` with a session cookie, login lockout, CSRF protection, per-root containment checks (symlink/junction-aware), scanning budgets, and a service worker that never caches `/api/*` or Range requests.
+
+**Player highlights:** custom overlay & remote navigation, hover-scrub frame previews, embedded + sidecar subtitles with custom cue rendering, data-saver transcoding, audio/music mode with shuffle & repeat, PDF.js viewer, ZIP export, smart views, and kiosk auto-lock.
+
+---
+
+## ⌨️ Keyboard shortcuts
+
+**Desk**
+
+| Keys | Action |
+|---|---|
+| `/` | Jump to search |
+| `Q` | Open/close the queue |
+| `S` | Open/close settings |
+| `1` `2` `3` | Anime · Movies & Series · All sources |
+| `Backspace` | Return from a title to the grid |
+| `?` | Show the shortcut sheet |
+| `Esc` | Close panel / clear focus |
+
+**Firn Theater player**
+
+| Keys | Action |
+|---|---|
+| `Space` / `K` / `Enter` | Play / pause |
+| `←` / `J` · `→` / `L` | Seek −10 s / +10 s |
+| `↑` / `↓` | Next / previous episode or track |
+| `0–9` | Jump to 0–90 % |
+| `F` · `M` · `C` · `P` | Fullscreen · mute · captions · picture-in-picture |
+| `Esc` / `Backspace` | Close menu → drawer → player |
+| Media keys | Play/pause, next, previous, stop |
+
+---
+
+## 🖥 Command line
 
 ```sh
+# Anime episodes / ranges
 npm run download -- "Hunter x Hunter (2011)" 51 1080
+
+# Movies & series with seasons + subtitles
+node src/cli.mjs "Breaking Bad S5" --provider movies --season 5 --episodes 1-3 --sub es --mux
+
+# Standalone film
+node src/cli.mjs "El Camino: A Breaking Bad Movie" --provider movies --movie --sub en
 ```
 
-The standalone command opens a tab in the running Brave session and downloads one subtitled episode with lower-quality fallback. Enable the same remote-debugging setting before running it. If you use a custom Brave user data directory, set `BRAVE_USER_DATA_DIR` to the directory containing `DevToolsActivePort` before starting Episode Desk or the CLI.
+Options include `--provider`, `--episodes`, `--season`, `--movie`, `--quality`, `--audio`, `--sub`, `--mux`, `--no-fallback`, `--acceleration`, `--folder`, `--detail-path`, `--subject-id`, `--search-query`. Run with `--help` for the full list.
 
-To choose a different local port, set PORT before starting the server. One server manages the queue at a time.
+---
 
-## Wi-Fi Theater (Firn Theater)
+## 🏗 Architecture
 
-Turn on **Wi-Fi Theater** in the desk's Settings drawer to open a PIN-gated screening room for phones, tablets and TVs on the same home Wi-Fi. The desk card shows a pairing QR code (LAN URL + PIN) and the gate screen shows a QR for the plain URL, so no IP typing is needed. The theater prefers port `4318` (falling back to an ephemeral port if busy) so installed icons keep a stable origin.
+```text
+episode-desk/
+├─ src/                        Node.js 22 ESM backend (zero-build)
+│  ├─ server.mjs               Desk HTTP server, SSE, static assets, image proxy
+│  ├─ queue.mjs                Persistent queue, lanes, prefetch, watchlist
+│  ├─ runner.mjs               Anime automation (AnimePahe → Kwik)
+│  ├─ movies-runner.mjs        Movies & Series automation + direct BFF
+│  ├─ catalog.mjs              AnimePahe catalog + mirror failover
+│  ├─ movies-catalog.mjs       VideoDownloader catalog + signed URLs
+│  ├─ brave-session.mjs        CDP connection, tab management, browser detection
+│  ├─ brave-download.mjs       Silent CDP download staging + progress
+│  ├─ fast-download.mjs        Parallel HTTP Range chunk engine
+│  ├─ save-video.mjs           Container sniffing, naming, .mkv mux, saving
+│  ├─ folder-picker.mjs        Warm PowerShell/OS folder dialog helper
+│  ├─ episodes.mjs / cli.mjs   Episode expression parser & CLI
+│  └─ theater/                 Firn Theater (vanilla ES modules, no bundler)
+│     ├─ server.mjs            PIN auth, sessions, streaming, transcode, thumbnails
+│     ├─ files.mjs             Roots, containment, listing, search, previews
+│     ├─ app.js / player.js    Theater UI and custom media player
+│     ├─ pdf-viewer.js / zip.mjs / sw.js
+│     └─ theater.css / index.html / manifest.webmanifest
+├─ web/                        React 19 + TypeScript desk source (esbuild)
+│  ├─ index.html
+│  └─ src/
+│     ├─ App.tsx, main.tsx
+│     ├─ components/           browse, movies, series, queue, settings, canvas…
+│     ├─ hooks/                useDeskState (SSE), catalog & search hooks
+│     ├─ styles/               Firn Archive CSS (light + Nocturne)
+│     └─ types / utils
+├─ public/                     Built UI (desk.js/css), fonts, icons, harbor.jpg, PWA
+├─ checks/                     16 automated end-to-end verification scripts
+├─ scripts/generate-icons.mjs  Reproducible Firn PWA icon generator
+├─ docs/superpowers/specs/     Design documents
+├─ design-systems.html         Interactive Sandy-Snow design studio
+└─ licenses/                   Font & library notices
+```
 
-What's inside:
+**Runtime data flow**
 
-- **Continue watching** shelf on each root's home, progress bars on video tiles, and **Mark watched / Mark unwatched** in the tile popover.
-- **Custom TV player overlay** for video and music: big play/pause, −10 s/+10 s, drag-to-scrub seek bar with desktop hover previews, speed, subtitles (sidecar + embedded text tracks, size/background/position), audio-track picker, data-saver mode (480p when transcoding), PiP, fullscreen, volume, and an Episodes/Playlist drawer. D-pad/remote keys: arrows to seek/step episodes, Enter/Space play-pause, digits 0–9 jump, F fullscreen, M mute, C captions, P picture-in-picture.
-- **Custom image viewer** with zoom/pan/rotate, slideshow, fullscreen, Gallery drawer, dimension metadata, and server-side TIFF/HEIC → JPEG conversion via `/api/image`.
-- **Every media type**: broad video containers (MKV, AVI, WMV, FLV, MPEG-TS/M2TS/AVCHD, HEVC/H.265, 10-bit H.264, …) are remuxed or transcoded to universally playable H.264/AAC; non-native audio (WMA, AIFF, ALAC, APE, MKA, …) transcodes to AAC; smart 8-bit/10-bit copy decisions and accurate seek/fallback handling.
-- **Subtitles**: sidecar + embedded text tracks, background choices (Solid / Dim / Light / None), size and position; an **Add subtitle** picker that accepts `.srt`/`.vtt` from the current device or browses every subtitle in the Episode Desk share with a folder explorer, and remembers per-episode picks.
-- **Bespoke volume control** (custom glass pill, gradient slider, level-aware speaker icon, keyboard/wheel/drag), plus ascending episode order in the player/drawer regardless of folder sort, and the desk's hairline scrollbars across the theater.
-- **PDF viewer** built on PDF.js served locally: page thumbnails, zoom/fit, rotate, page navigation and fullscreen.
-- **Folder → Download as ZIP** in the folder popover (streaming store-only ZIP with ZIP64 support for large seasons).
-- **Cross-folder search** from the top bar (debounced, kind filters) and **All videos / All images / Recent** smart views, with server-side scanning budgets.
-- **Large folders** use server-side pagination plus incremental rendering.
-- **Kiosk privacy**: auto-lock after idle minutes (15/30/60 or Off, set in Settings → Wi-Fi theater) and a list of connected devices with **Revoke** on the desk card.
-- **PWA**: manifest with the full Firn icon set (`public/icons/`, generated by `node scripts/generate-icons.mjs`), service workers for both the desk and theater shells, and a branded boot splash. Browsers only allow service workers and full install prompts in a secure context (`localhost` or HTTPS); over plain LAN HTTP the manifest, apple-touch-icon, splash and "Add to Home Screen" shortcut still work on phones/TVs, and the theater registers its service worker whenever the origin qualifies.
+```text
+React desk ──fetch/SSE──▶ src/server.mjs ──▶ queue.mjs ──▶ runner / movies-runner
+                                             │                 │
+                                             │                 ├─ brave-session (CDP)
+                                             │                 ├─ brave-download (staging)
+                                             │                 └─ fast-download (chunks)
+                                             │                          │
+                                             └────────────────────▶ save-video ──▶ Library
+                                                                                 │
+Phone / TV ──PIN/QR──▶ src/theater/server.mjs ◀── file roots ─────────────────────┘
+                         ├─ browse / thumbs / previews / search
+                         ├─ stream (Range / remux / transcode via ffmpeg)
+                         └─ ZIP, subtitles, PDF, PWA shell
+```
 
-Desk-side polish: the sticky navbar search drops into its own full-width row beneath the navbar on narrower screens (≤1200px), shows recent searches and Movies & Series typeahead suggestions, and hovering/focusing the theater button opens a live QR + LAN URL + PIN popover with copy/open actions. The native "Add folder" chooser stays warm in a persistent PowerShell helper (started on listen, re-warmed when Settings opens, with a one-shot fallback), so the Windows dialog appears immediately instead of after a multi-second compile.
+---
 
-Verification: `npm run test:e2e` runs the full set, including `checks/theater-media-verify.mjs`, `checks/navbar-theater-verify.mjs`, `checks/picker-verify.mjs`, `checks/theater-pro-verify.mjs`, `checks/theater-verify.mjs` and `checks/zip-verify.mjs`.
+## 🚀 Performance notes
 
-## Verification
+A lot of care went into making v3 feel instant on both sides:
 
-A live run in the current Brave session saved Hunter x Hunter (2011) episodes 71 and 72 from AnimePahe using the 1080p subtitled option. Both saved MP4s contained 1920 × 1080 H.264 video and AAC audio, with a runtime of 23 minutes 36 seconds each.
+- **Theater backend** — mtime-validated directory cache, page-only lazy hydration, pre-indexed sidecar matching, cached `realpath` for scanning (fresh `realpath` on containment checks), gzip/brotli static shell with ETags & in-flight dedupe, 512 KiB stream buffers, parallel hardware-encoder probing, 1 s-GOP fragmented-MP4 transcoding for fast first play, native `zlib.crc32` ZIP streaming, and scan/thumbnail/probe caches with bounds.
+- **Theater frontend** — incremental tile appending instead of board rebuilds, in-memory resume/watched maps, batched/bounded preview fetching, AbortController navigation + browse LRU cache, coalesced player DOM writes, lazy PDF context creation, and CSS without per-tile backdrop blurs or paint-heavy transitions.
+- **Desk frontend** — CSS-variable scroll morph (no per-frame React renders), memoized views/cards/rows with stable callbacks, coalesced SSE progress updates, gated search hooks with client caches, and latin-only font subsets.
+- **Desk backend** — decoupled network/disk parallel download pipeline with backpressure and short-write loops, drained sidecar checkpoints, shared guest-token cache, bounded caches, async `scanExistingFolder`, and request-abort signals.
 
-The repeatable end-to-end browser check uses a local episode catalogue, timer, and download page. The final link streams MDN's public CC0 flower video over HTTPS. The check compares the saved files to the known SHA-256 digest and verifies that a second browser download from the Library has identical bytes. Resolution and audio labels in the test catalogue exercise selection logic. The public clip itself is 960 × 540.
+---
 
-To run this check on a desktop with curl, Node.js and Brave, set BRAVE_PATH to your Brave executable and run `npm run test:e2e`. The check starts Brave with a temporary profile, opens the dashboard in it, and verifies shared profile storage, window identity, downloads and tab cleanup when the runner attaches. The test server uses port 4352. TEST_PORT can override this port.
+## ✅ Testing & verification
 
-Run `node checks/save-dialog.mjs` on a Windows desktop to test the native Save As dialog with Brave's filename prompt enabled.
+```sh
+npm run typecheck     # tsc --noEmit
+npm run build         # rebuild public/desk.js + desk.css + index.html
+npm run test:e2e      # 13 browser/API end-to-end suites
+node checks/save-dialog.mjs   # optional Windows native Save-As dialog check
+```
 
-## Artwork and assets
+`npm run test:e2e` runs the complete set: **tabs**, **v3 (Firn Archive UI & scroll morph)**, **movies**, **upgrades 1 & 2**, **UI**, **manager (parallel engine, prefetch, unaired, search clear)**, **theater**, **theater-pro (PWA, ZIP, probing, search/smart, player, PDF, SW)**, **theater-media (subtitles, images, audio, 10-bit, music mode)**, **navbar-theater**, **picker** and **zip** verification.
 
-The harbor illustration was generated for Episode Desk. DM Sans and Fraunces use the SIL Open Font License. Icons are from Lucide. Dependency notices are in licenses/.
+The checks spin up temporary folders and local servers, use Playwright against Brave/Edge, and exercise real ffmpeg fixtures. Set `BRAVE_PATH` if your browser lives somewhere unusual.
+
+---
+
+## 🛠 Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Port 4317 is already in use` | Another Episode Desk is running, or set `PORT=4318 npm start`. |
+| Brave didn't show the **Allow** prompt | Enable `brave://inspect/#remote-debugging` in that same profile, then retry. |
+| Job shows **Verify in Brave** | Complete the human-verification challenge in the Brave window; the job resumes automatically. |
+| `ffmpeg` not found / no `.mkv` embedding | Install ffmpeg and ensure it's on `PATH` (or set `FFMPEG_PATH`). |
+| Theater can't see a folder | Settings → Wi-Fi theater → **Add folder**, then approve the folder (or allow everything on this PC). |
+| Folder chooser was slow on Windows | It's kept warm in the background; reopening Settings re-warms it. |
+| A saved file shows **Moved / Missing** | Use **Show in Explorer** or re-point it; **Clean up watched** removes missing entries. |
+
+---
+
+## 📜 Licence & artwork
+
+Episode Desk is a personal project; no top-level licence file is included yet, so treat the source as all-rights-reserved unless the owner says otherwise.
+
+- **Fonts:** DM Sans, Fraunces and IBM Plex Mono are licensed under the **SIL Open Font License 1.1** (`licenses/`).
+- **Icons:** [Lucide](https://lucide.dev/) (ISC); PDF rendering via [pdfjs-dist](https://mozilla.github.io/pdf.js/) (Apache-2.0); React & React DOM (MIT); `qrcode-generator` (MIT).
+- **Artwork:** the harbor illustration and Firn Archive marks were generated for Episode Desk. PWA icons are reproducible via `node scripts/generate-icons.mjs`.
+- Full third-party notices live in [`licenses/`](licenses/).
+
+---
+
+<div align="center">
+
+**Built with ❤ for people who like their downloads tidy, their library sharp, and their TV happy.**
+
+<sub>Episode Desk v3.0.0 · Firn Archive · <a href="https://github.com/billighost/Episode-Desk">github.com/billighost/Episode-Desk</a></sub>
+
+</div>

@@ -220,6 +220,17 @@ async function consumeStream(
   const onOuterAbort = () => stallController.abort(signal.reason);
   if (signal.aborted) stallController.abort(signal.reason);
   else signal.addEventListener("abort", onOuterAbort, { once: true });
+  // One reusable abort promise for the whole read loop (the old code attached
+  // a fresh abort listener per chunk and never removed them).
+  let rejectAbort = null;
+  const abortPromise = new Promise((_, reject) => {
+    rejectAbort = reject;
+  });
+  abortPromise.catch(() => {});
+  const onStallAbort = () =>
+    rejectAbort?.(stallController.signal.reason || new Error("aborted"));
+  if (stallController.signal.aborted) onStallAbort();
+  else stallController.signal.addEventListener("abort", onStallAbort, { once: true });
   const armStall = () => {
     if (!stallTimeoutMs || stallTimeoutMs <= 0) return;
     if (stallTimer) clearInterval(stallTimer);
@@ -240,16 +251,7 @@ async function consumeStream(
       signal.throwIfAborted();
       let chunk;
       try {
-        chunk = await Promise.race([
-          reader.read(),
-          new Promise((_, reject) => {
-            stallController.signal.addEventListener(
-              "abort",
-              () => reject(stallController.signal.reason || new Error("aborted")),
-              { once: true },
-            );
-          }),
-        ]);
+        chunk = await Promise.race([reader.read(), abortPromise]);
       } catch (readErr) {
         await reader.cancel().catch(() => {});
         if (stalled) {
@@ -292,6 +294,7 @@ async function consumeStream(
     throw err;
   } finally {
     if (stallTimer) clearInterval(stallTimer);
+    stallController.signal.removeEventListener("abort", onStallAbort);
     signal.removeEventListener("abort", onOuterAbort);
     await fh.close().catch(() => {});
   }
@@ -362,10 +365,12 @@ async function tryDirectMovieDownload({
   } catch {
     hasChunkMap = false;
   }
-  // A parallel part is preallocated to the full size, which the sequential
-  // append-resume cannot interpret. When the parallel path is disabled, drop
-  // the parallel artifacts so the sequential stream starts clean.
-  if (connections <= 1 && hasChunkMap) {
+  // A parallel part with a sidecar chunk map is not append-compatible with the
+  // sequential stream. When the parallel path is unavailable (single connection
+  // or a bandwidth cap), drop the parallel artifacts so the sequential stream
+  // starts clean instead of trying to resume mid-file.
+  const parallelDisabled = connections <= 1 || speedLimitBytesPerSec > 0;
+  if (parallelDisabled && hasChunkMap) {
     await unlink(partPath).catch(() => {});
     await unlink(`${partPath}.json`).catch(() => {});
     hasExistingPart = false;
@@ -394,8 +399,9 @@ async function tryDirectMovieDownload({
     } else if (parallel.status === "denied") {
       return { fallback: true, status: parallel.httpStatus };
     } else if (hasChunkMap) {
-      // The parallel engine could not run (e.g. probe failed). Its preallocated
-      // part is incompatible with sequential append-resume, so clear it.
+      // The parallel engine could not run (e.g. probe failed). If the previous
+      // part had a chunk map it was written by the parallel engine (possibly
+      // sparse), so clear it before falling back to sequential append-resume.
       await unlink(partPath).catch(() => {});
       await unlink(`${partPath}.json`).catch(() => {});
     }
@@ -722,39 +728,42 @@ async function fetchMissingSubtitlesFromBff(page, job, alreadyMatchedLangs) {
             : [];
 
           const results = [];
-          for (const req of wanted) {
-            const code = String(req.lang || "").toLowerCase();
-            const lbl = String(req.label || "").toLowerCase();
-            const cap =
-              captions.find((c) => String(c.lan || "").toLowerCase() === code) ||
-              captions.find(
-                (c) => String(c.lanName || "").trim().toLowerCase() === lbl,
-              ) ||
-              captions.find((c) =>
-                String(c.lanName || "")
-                  .toLowerCase()
-                  .includes(lbl),
-              );
-            if (!cap?.url) continue;
+          const fetched = await Promise.all(
+            wanted.map(async (req) => {
+              const code = String(req.lang || "").toLowerCase();
+              const lbl = String(req.label || "").toLowerCase();
+              const cap =
+                captions.find((c) => String(c.lan || "").toLowerCase() === code) ||
+                captions.find(
+                  (c) => String(c.lanName || "").trim().toLowerCase() === lbl,
+                ) ||
+                captions.find((c) =>
+                  String(c.lanName || "")
+                    .toLowerCase()
+                    .includes(lbl),
+                );
+              if (!cap?.url) return null;
 
-            const subRes = await fetch(cap.url).catch(() => null);
-            if (!subRes?.ok) continue;
-            const buf = new Uint8Array(await subRes.arrayBuffer());
-            if (!buf.byteLength) continue;
-            // Upgrade #16: chunked fromCharCode avoids the O(N²) byte-by-byte
-            // string concat; 0x8000-sized spread stays far below the argument
-            // limit while keeping base64 encoding in one pass.
-            let binary = "";
-            for (let i = 0; i < buf.byteLength; i += 0x8000) {
-              binary += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-            }
-            results.push({
-              lang: cap.lan || req.lang,
-              label: cap.lanName || req.label,
-              ext: /\.vtt(\?|$)/i.test(cap.url) ? "vtt" : "srt",
-              b64: btoa(binary),
-            });
-          }
+              const subRes = await fetch(cap.url).catch(() => null);
+              if (!subRes?.ok) return null;
+              const buf = new Uint8Array(await subRes.arrayBuffer());
+              if (!buf.byteLength) return null;
+              // Upgrade #16: chunked fromCharCode avoids the O(N²) byte-by-byte
+              // string concat; 0x8000-sized spread stays far below the argument
+              // limit while keeping base64 encoding in one pass.
+              let binary = "";
+              for (let i = 0; i < buf.byteLength; i += 0x8000) {
+                binary += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+              }
+              return {
+                lang: cap.lan || req.lang,
+                label: cap.lanName || req.label,
+                ext: /\.vtt(\?|$)/i.test(cap.url) ? "vtt" : "srt",
+                b64: btoa(binary),
+              };
+            }),
+          );
+          for (const item of fetched) if (item) results.push(item);
           return results;
         } catch {
           return [];

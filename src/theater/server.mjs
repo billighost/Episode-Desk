@@ -8,11 +8,13 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import os from "node:os";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
+import { brotliCompress, constants, gzip } from "node:zlib";
+import { promisify } from "node:util";
 import { detectFfmpeg } from "../save-video.mjs";
 import {
   buildRoots,
@@ -37,6 +39,8 @@ import { streamZip } from "./zip.mjs";
 const THEATER_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(THEATER_DIR, "..", "..", "public");
 const PDFJS_DIR = path.resolve(THEATER_DIR, "..", "..", "node_modules", "pdfjs-dist");
+const brotliAsync = promisify(brotliCompress);
+const gzipAsync = promisify(gzip);
 
 const COOKIE_NAME = "firn_theater";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -172,42 +176,148 @@ function safeJoin(baseDir, relPath) {
   return file;
 }
 
-function sendStaticFile(res, filePath, { cache = "no-cache", extraHeaders = {}, fallback = null } = {}) {
-  if (!filePath || !existsSync(filePath)) {
+// Static shell assets (app.js, player.js, CSS, PDF.js) are read once, hashed,
+// and pre-compressed so repeat loads over Wi-Fi are tiny and 304-able instead
+// of re-reading and re-sending uncompressed files on every request.
+const staticCache = new Map(); // path -> { at, body, etag, type, gzip, brotli }
+const staticInflight = new Map(); // path -> Promise
+const STATIC_CACHE_MAX = 512;
+const COMPRESSIBLE_STATIC = /^\.(?:js|mjs|css|html|svg|json|webmanifest|txt)$/i;
+
+function cacheStaticEntry(filePath, entry) {
+  staticCache.set(filePath, entry);
+  if (staticCache.size > STATIC_CACHE_MAX) {
+    const oldest = staticCache.keys().next().value;
+    if (oldest && oldest !== filePath) staticCache.delete(oldest);
+  }
+  return entry;
+}
+
+async function getStaticEntry(filePath) {
+  const st = await stat(filePath).catch(() => null);
+  if (!st || !st.isFile()) return null;
+  const stamp = `${st.size}|${Math.round(st.mtimeMs)}`;
+  const cached = staticCache.get(filePath);
+  if (cached && cached.stamp === stamp) return cached;
+  const flightKey = `${filePath}|${stamp}`;
+  if (staticInflight.has(flightKey)) return await staticInflight.get(flightKey);
+  const task = (async () => {
+    try {
+      const body = await readFile(filePath);
+      const ext = path.extname(filePath).toLowerCase();
+      const entry = {
+        stamp,
+        body,
+        etag: createHash("sha1").update(body).digest("hex").slice(0, 16),
+        type: STATIC_MIME[ext] || "application/octet-stream",
+        gzip: null,
+        brotli: null,
+      };
+      if (COMPRESSIBLE_STATIC.test(ext) && body.length > 1024) {
+        const [gz, br] = await Promise.all([
+          gzipAsync(body, { level: 6 }).catch(() => null),
+          brotliAsync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).catch(() => null),
+        ]);
+        if (gz && gz.length < body.length) entry.gzip = gz;
+        if (br && br.length < body.length) entry.brotli = br;
+      }
+      return cacheStaticEntry(filePath, entry);
+    } catch {
+      return null;
+    } finally {
+      staticInflight.delete(flightKey);
+    }
+  })();
+  staticInflight.set(flightKey, task);
+  return await task;
+}
+
+function pickEncoding(req, entry) {
+  const accept = String(req.headers?.["accept-encoding"] || "");
+  // Respect explicit gzip;q=0 refusals.
+  const gzipAllowed = accept.includes("gzip") && !/gzip\s*;\s*q\s*=\s*0(?:\.0*)?(?:\s*[,;]|$)/i.test(accept);
+  const brAllowed = accept.includes("br") && !/br\s*;\s*q\s*=\s*0(?:\.0*)?(?:\s*[,;]|$)/i.test(accept);
+  if (brAllowed && entry.brotli) return { body: entry.brotli, encoding: "br" };
+  if (gzipAllowed && entry.gzip) return { body: entry.gzip, encoding: "gzip" };
+  return { body: entry.body, encoding: null };
+}
+
+function sendEntry(req, res, entry, { cache = "no-cache", extraHeaders = {}, status = 200 } = {}) {
+  const { body, encoding } = pickEncoding(req, entry);
+  // The ETag must identify the encoded representation, not just the source
+  // bytes, so a cached gzip body is never returned for an identity request.
+  const suffix = encoding ? `-${encoding}` : "";
+  const etag = `"${entry.etag}${suffix}"`;
+  if (status === 200 && req.headers["if-none-match"] === etag) {
+    res.writeHead(304, {
+      ETag: etag,
+      "Cache-Control": cache,
+      ...(encoding ? { Vary: "Accept-Encoding" } : {}),
+    });
+    return res.end();
+  }
+  res.writeHead(status, {
+    "Content-Type": entry.type,
+    "Content-Length": String(body.length),
+    "Cache-Control": cache,
+    ETag: etag,
+    ...(encoding ? { "Content-Encoding": encoding, Vary: "Accept-Encoding" } : {}),
+    ...extraHeaders,
+  });
+  return res.end(req.method === "HEAD" ? undefined : body);
+}
+
+async function sendStaticFile(req, res, filePath, { cache = "no-cache", extraHeaders = {}, fallback = null, type = null } = {}) {
+  const entry = filePath ? await getStaticEntry(filePath) : null;
+  if (!entry) {
     if (fallback != null) {
-      res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" });
-      return res.end(fallback);
+      const body = Buffer.isBuffer(fallback) ? fallback : Buffer.from(String(fallback));
+      const fb = {
+        body,
+        etag: createHash("sha1").update(body).digest("hex").slice(0, 16),
+        type: "image/svg+xml",
+        gzip: null,
+        brotli: null,
+      };
+      return sendEntry(req, res, fb, { cache: "public, max-age=86400", extraHeaders });
     }
     res.writeHead(404);
     return res.end();
   }
-  const ext = path.extname(filePath).toLowerCase();
-  const type = STATIC_MIME[ext] || "application/octet-stream";
-  let body;
-  try {
-    body = readFileSync(filePath);
-  } catch {
-    res.writeHead(404);
-    return res.end();
-  }
-  res.writeHead(200, {
-    "Content-Type": type,
-    "Content-Length": String(body.length),
-    "Cache-Control": cache,
-    ...extraHeaders,
-  });
-  return res.end(body);
+  return sendEntry(req, res, type ? { ...entry, type } : entry, { cache, extraHeaders });
 }
 
-function serveFileRange(req, res, filePath, mime, extraHeaders = {}) {
-  return stat(filePath).then((info) => {
-    const range = req.headers.range;
+const MEDIA_HIGH_WATER_MARK = 512 * 1024;
+
+function serveFileRange(req, res, filePath, mime, extraHeaders = {}, opts = {}) {
+  const prepare = async () => {
+    const info = opts.statInfo || (await stat(filePath).catch(() => null));
+    if (!info || !info.isFile()) {
+      res.writeHead(404);
+      return res.end();
+    }
+    const etag = `"${createHash("sha1")
+      .update(`${filePath}|${info.size}|${Math.round(info.mtimeMs)}`)
+      .digest("hex")
+      .slice(0, 16)}"`;
     const baseHeaders = {
       "Content-Type": mime,
       "Accept-Ranges": "bytes",
+      ETag: etag,
+      "Last-Modified": new Date(info.mtimeMs).toUTCString(),
       "Cache-Control": "no-store",
       ...extraHeaders,
     };
+    const range = req.headers.range;
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304, {
+        ETag: etag,
+        "Last-Modified": baseHeaders["Last-Modified"],
+        "Cache-Control": baseHeaders["Cache-Control"],
+        ...extraHeaders,
+      });
+      return res.end();
+    }
     if (range) {
       const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
       if (!m || (!m[1] && !m[2])) {
@@ -234,7 +344,7 @@ function serveFileRange(req, res, filePath, mime, extraHeaders = {}) {
         "Content-Range": `bytes ${start}-${end}/${info.size}`,
       });
       if (req.method === "HEAD") return res.end();
-      const stream = createReadStream(filePath, { start, end });
+      const stream = createReadStream(filePath, { start, end, highWaterMark: opts.highWaterMark || 64 * 1024 });
       stream.on("error", () => res.destroy());
       res.on("close", () => stream.destroy());
       return stream.pipe(res);
@@ -244,10 +354,18 @@ function serveFileRange(req, res, filePath, mime, extraHeaders = {}) {
       "Content-Length": String(info.size),
     });
     if (req.method === "HEAD") return res.end();
-    const stream = createReadStream(filePath);
+    const stream = createReadStream(filePath, { highWaterMark: opts.highWaterMark || 64 * 1024 });
     stream.on("error", () => res.destroy());
     res.on("close", () => stream.destroy());
     return stream.pipe(res);
+  };
+  return prepare().catch(() => {
+    if (!res.headersSent) {
+      res.writeHead(404);
+      res.end();
+    } else if (!res.destroyed) {
+      res.destroy();
+    }
   });
 }
 
@@ -256,8 +374,27 @@ function serveFileRange(req, res, filePath, mime, extraHeaders = {}) {
 // ---------------------------------------------------------------------------
 
 const probeCache = new Map(); // realPath -> { at, info }
+const probeMissCache = new Map(); // realPath -> { at, stamp }
 const probeInflight = new Map(); // realPath -> Promise<info|null>
 const subCache = new Map(); // key -> vtt text
+const subInflight = new Map(); // key -> Promise<string|null>
+let subCacheBytes = 0;
+const SUB_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+
+function cacheVtt(key, vtt) {
+  const prev = subCache.get(key);
+  if (prev) subCacheBytes -= Buffer.byteLength(prev);
+  subCache.delete(key);
+  subCache.set(key, vtt);
+  subCacheBytes += Buffer.byteLength(vtt);
+  while (subCache.size > 60 || subCacheBytes > SUB_CACHE_MAX_BYTES) {
+    const oldest = subCache.keys().next().value;
+    if (!oldest || oldest === key) break;
+    const old = subCache.get(oldest);
+    subCache.delete(oldest);
+    subCacheBytes -= Buffer.byteLength(old || "");
+  }
+}
 
 /** Simple FIFO concurrency limiter. */
 function createLimiter(max) {
@@ -394,14 +531,22 @@ export function parseProbe(stderr) {
 }
 
 /** Run `ffmpeg -i <file>` once (cached by mtime) and return its stream table. */
-export async function probeMedia(ffmpegBin, filePath, { timeoutMs = 8000 } = {}) {
-  const st = await stat(filePath).catch(() => null);
+export async function probeMedia(ffmpegBin, filePath, { timeoutMs = 8000, statInfo = null } = {}) {
+  const st = statInfo || (await stat(filePath).catch(() => null));
   const stamp = st ? Math.round(st.mtimeMs) : 0;
   const cached = probeCache.get(filePath);
-  if (cached && (!st || cached.at === stamp)) return cached.info;
+  if (cached && (!st || cached.at === stamp)) {
+    // Refresh LRU position so hot files stay cached.
+    probeCache.delete(filePath);
+    probeCache.set(filePath, cached);
+    return cached.info;
+  }
+  const miss = probeMissCache.get(filePath);
+  if (miss && miss.stamp === stamp && Date.now() - miss.at < 30_000) return null;
   const flightKey = `${filePath}|${stamp}`;
   if (probeInflight.has(flightKey)) return await probeInflight.get(flightKey);
   const task = (async () => {
+    let timedOut = false;
     const info = await probeLimit(
       () =>
         new Promise((resolve) => {
@@ -424,6 +569,7 @@ export async function probeMedia(ffmpegBin, filePath, { timeoutMs = 8000 } = {})
             return;
           }
           const timer = setTimeout(() => {
+            timedOut = true;
             try {
               child.kill("SIGKILL");
             } catch {}
@@ -439,10 +585,20 @@ export async function probeMedia(ffmpegBin, filePath, { timeoutMs = 8000 } = {})
         }),
     );
     if (info) {
+      probeMissCache.delete(filePath);
+      probeCache.delete(filePath);
       probeCache.set(filePath, { at: stamp, info });
       if (probeCache.size > 300) {
         const oldest = probeCache.keys().next().value;
         if (oldest) probeCache.delete(oldest);
+      }
+    } else if (!timedOut) {
+      // A timeout may be transient (ffmpeg busy/slow disk); only remember
+      // definite failures so a retry can recover immediately.
+      probeMissCache.set(filePath, { at: Date.now(), stamp });
+      if (probeMissCache.size > 200) {
+        const oldest = probeMissCache.keys().next().value;
+        if (oldest) probeMissCache.delete(oldest);
       }
     }
     return info;
@@ -551,11 +707,15 @@ function detectHwEncoder(ffmpegBin) {
   if (!hwEncoderPromise) {
     hwEncoderPromise = (async () => {
       const listed = await listEncoders(ffmpegBin);
-      for (const cand of HW_CANDIDATES) {
-        if (!new RegExp(`\\b${cand.name}\\b`).test(listed)) continue;
-        if (await testEncoder(ffmpegBin, cand)) return cand.name;
-      }
-      return null;
+      // Test candidates in parallel: probing nvenc/qsv/amf sequentially can
+      // cost several seconds before the first conversion starts.
+      const supported = HW_CANDIDATES.filter((cand) =>
+        new RegExp(`\\b${cand.name}\\b`).test(listed),
+      );
+      const results = await Promise.all(
+        supported.map((cand) => testEncoder(ffmpegBin, cand).then((ok) => (ok ? cand.name : null))),
+      );
+      return results.find(Boolean) || null;
     })();
   }
   return hwEncoderPromise;
@@ -612,8 +772,14 @@ function buildConversionArgs(filePath, plan, startSec, encoder) {
     const hw = encoder ? HW_CANDIDATES.find((c) => c.name === encoder) : null;
     if (hw) {
       args.push(...hw.args(low), "-pix_fmt", "yuv420p");
+      // Short, fixed GOP (1 s at 30 fps) so the fragmented MP4 gets a
+      // keyframe fragment almost immediately and playback starts fast.
+      args.push("-g", "30");
     } else {
       args.push("-c:v", "libx264", "-preset", "veryfast", "-crf", low ? "28" : "23", "-pix_fmt", "yuv420p");
+      // Fixed 1 s GOP: fragmented MP4 can only cut a new fragment at a
+      // keyframe (frag_keyframe), so a long default GOP delays first playback.
+      args.push("-g", "30", "-keyint_min", "30", "-sc_threshold", "0");
     }
     const maxHeight = low ? 480 : 1080;
     args.push("-vf", `scale=-2:'min(${maxHeight},ih)'`);
@@ -632,6 +798,9 @@ function buildConversionArgs(filePath, plan, startSec, encoder) {
   } else {
     args.push("-c:a", "aac", "-ac", "2", "-b:a", low ? "128k" : "160k");
   }
+  // Fragmented MP4 starts a new fragment at each keyframe; with the short GOP
+  // above this yields ~1 s fragments that play immediately. (Do not add
+  // -frag_duration for video: it cuts fragments mid-GOP on non-keyframes.)
   args.push("-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1");
   return args;
 }
@@ -644,6 +813,7 @@ function buildAudioConversionArgs(filePath, startSec, quality) {
     "-i", filePath,
     "-vn",
     "-c:a", "aac", "-ac", "2", "-b:a", low ? "128k" : "192k",
+    "-frag_duration", "250000",
     "-movflags", "frag_keyframe+empty_moov+default_base_moof",
     "-f", "mp4",
     "pipe:1",
@@ -674,15 +844,41 @@ function runConversionAttempt(req, res, ffmpegBin, args, timeoutMs = 20000, mime
     let settled = false;
     let stderr = "";
     let timer = null;
+    let drainHandler = null;
+    const clearDrain = () => {
+      if (drainHandler) {
+        res.off("drain", drainHandler);
+        drainHandler = null;
+      }
+    };
     const killChild = () => {
       try {
         child.kill("SIGKILL");
       } catch {}
     };
+    const onAbort = () => {
+      killChild();
+      if (!res.destroyed && !res.writableEnded) {
+        try {
+          res.destroy();
+        } catch {}
+      }
+      finish("aborted");
+    };
+    const onResClose = () => {
+      if (res.writableEnded) return;
+      onAbort();
+    };
+    const onReqClose = () => {
+      if (!res.writableEnded) onAbort();
+    };
     const finish = (status) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearDrain();
+      res.off("close", onResClose);
+      req.off("close", onReqClose);
       resolve({ status, stderr });
     };
     const armStallTimer = () => {
@@ -702,6 +898,7 @@ function runConversionAttempt(req, res, ffmpegBin, args, timeoutMs = 20000, mime
       if (stderr.length < 4000) stderr += chunk;
     });
     child.stdout.on("data", (chunk) => {
+      if (settled) return;
       if (res.destroyed || res.writableEnded) {
         killChild();
         finish("aborted");
@@ -718,12 +915,13 @@ function runConversionAttempt(req, res, ffmpegBin, args, timeoutMs = 20000, mime
       armStallTimer();
       if (!res.write(chunk)) {
         child.stdout.pause();
-        const onDrain = () => child.stdout.resume();
-        res.once("drain", onDrain);
-        res.once("close", () => {
-          res.off("drain", onDrain);
-          killChild();
-        });
+        if (!drainHandler) {
+          drainHandler = () => {
+            drainHandler = null;
+            child.stdout.resume();
+          };
+          res.once("drain", drainHandler);
+        }
       }
     });
     child.stdout.on("end", () => {
@@ -757,17 +955,8 @@ function runConversionAttempt(req, res, ffmpegBin, args, timeoutMs = 20000, mime
       if (!res.writableEnded) res.end();
       finish("done");
     });
-    const onAbort = () => {
-      killChild();
-      finish(started ? "aborted" : "aborted");
-    };
-    res.on("close", () => {
-      if (res.writableEnded) return;
-      onAbort();
-    });
-    req.on("close", () => {
-      if (!res.writableEnded) onAbort();
-    });
+    res.on("close", onResClose);
+    req.on("close", onReqClose);
   });
 }
 
@@ -815,7 +1004,7 @@ function captureFfmpeg(ffmpegBin, args, { timeoutMs = 25000, maxBytes = 8 * 1024
   return probeLimit(
     () =>
       new Promise((resolve) => {
-        let stdout = "";
+        const chunks = [];
         let stdoutBytes = 0;
         let stderr = "";
         let settled = false;
@@ -849,13 +1038,13 @@ function captureFfmpeg(ffmpegBin, args, { timeoutMs = 25000, maxBytes = 8 * 1024
             finish({ ok: false, error: "too large" });
             return;
           }
-          stdout += chunk;
+          chunks.push(chunk);
         });
         child.stderr.on("data", (chunk) => {
           if (stderr.length < 4000) stderr += chunk;
         });
         child.on("error", () => finish({ ok: false, error: "spawn failed" }));
-        child.on("close", (code) => finish({ ok: code === 0, stdout, error: stderr }));
+        child.on("close", (code) => finish({ ok: code === 0, stdout: chunks.join(""), error: stderr }));
       }),
   );
 }
@@ -872,12 +1061,42 @@ function csrfOk(req) {
 }
 
 function send(res, code, data, headers = {}) {
+  const json = JSON.stringify(data);
+  const accept = String(res.req?.headers?.["accept-encoding"] || "");
+  // Browse/search payloads can be tens of KB of JSON; gzip cuts them by ~5-8x
+  // on the LAN. Compression runs on the libuv thread pool so a big folder
+  // listing never blocks active video transcodes or range streams.
+  if (json.length > 1024 && accept.includes("gzip")) {
+    gzipAsync(json, { level: 4 })
+      .then((gz) => {
+        if (res.destroyed || res.writableEnded) return;
+        res.writeHead(code, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Content-Encoding": "gzip",
+          Vary: "Accept-Encoding",
+          "Content-Length": String(gz.length),
+          ...headers,
+        });
+        res.end(gz);
+      })
+      .catch(() => {
+        if (res.destroyed || res.writableEnded) return;
+        res.writeHead(code, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          ...headers,
+        });
+        res.end(json);
+      });
+    return;
+  }
   res.writeHead(code, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     ...headers,
   });
-  res.end(JSON.stringify(data));
+  res.end(json);
 }
 
 function contentDispositionAttachment(name) {
@@ -905,6 +1124,7 @@ export async function startTheater({
   // owner (or every other TV in the house) out of the theater.
   const loginState = new Map(); // ip -> { attempts: number[], lockedUntil: number }
   let ffmpegAvailable = null; // resolved lazily
+  let ffmpegDetectPromise = null;
   const ffmpegBin = process.env.FFMPEG_PATH || "ffmpeg";
   const thumbCacheDir = path.join(cacheDir || path.join(os.tmpdir(), "firn-theater"), "thumbs");
   const imageConvertInflight = new Map(); // outPath -> Promise<{ ok, path? }>
@@ -1083,20 +1303,19 @@ export async function startTheater({
     return { ok: false, locked: false, attemptsLeft: MAX_ATTEMPTS - st.attempts.length };
   }
 
+  let rootsCache = { key: "", at: 0, roots: null };
+  const ROOTS_CACHE_TTL_MS = 8000;
   async function rootsNow() {
     const prefs = prefsNow();
     const lib = (typeof getLibraryFolder === "function" ? getLibraryFolder() : prefs.folder) || "";
-    return buildRoots(prefs, lib);
-  }
-
-  function readTheaterAsset(name) {
-    const file = safeJoin(THEATER_DIR, name);
-    if (!file) return null;
-    try {
-      return readFileSync(file);
-    } catch {
-      return null;
+    const key = JSON.stringify([lib, prefs.theaterFolders || null, Boolean(prefs.theaterAll)]);
+    const now = Date.now();
+    if (rootsCache.roots && rootsCache.key === key && now - rootsCache.at < ROOTS_CACHE_TTL_MS) {
+      return rootsCache.roots;
     }
+    const roots = await buildRoots(prefs, lib);
+    rootsCache = { key, at: now, roots };
+    return roots;
   }
 
   const server = http.createServer(async (req, res) => {
@@ -1121,38 +1340,53 @@ export async function startTheater({
           }
           // Wrong PIN in a link: fall through and render the login screen.
         }
-        res.writeHead(200, {
+        const htmlEntry = await getStaticEntry(path.join(THEATER_DIR, "index.html"));
+        const htmlHeaders = {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",
           "Content-Security-Policy":
             "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
-        });
-        return res.end(readTheaterAsset("index.html") || "");
+        };
+        if (htmlEntry) {
+          const { body, encoding } = pickEncoding(req, htmlEntry);
+          if (encoding) {
+            htmlHeaders["Content-Encoding"] = encoding;
+            htmlHeaders.Vary = "Accept-Encoding";
+          }
+          htmlHeaders["Content-Length"] = String(body.length);
+          res.writeHead(200, htmlHeaders);
+          return res.end(body);
+        }
+        res.writeHead(200, htmlHeaders);
+        return res.end("");
       }
       if (req.method === "GET" && p === "/sw.js") {
-        return sendStaticFile(res, path.join(THEATER_DIR, "sw.js"), {
+        return await sendStaticFile(req, res, path.join(THEATER_DIR, "sw.js"), {
           cache: "no-cache",
           extraHeaders: { "Service-Worker-Allowed": "/" },
         });
       }
       if (req.method === "GET" && p === "/manifest.webmanifest") {
-        const body = readTheaterAsset("manifest.webmanifest");
+        const entry = await getStaticEntry(path.join(THEATER_DIR, "manifest.webmanifest"));
+        if (entry) {
+          return sendEntry(req, res, { ...entry, type: "application/manifest+json; charset=utf-8" }, { cache: "no-cache" });
+        }
         res.writeHead(200, {
           "Content-Type": "application/manifest+json; charset=utf-8",
           "Cache-Control": "no-cache",
         });
-        return res.end(body || JSON.stringify(FALLBACK_MANIFEST));
+        return res.end(JSON.stringify(FALLBACK_MANIFEST));
       }
       // PDF.js viewer library assets (static library code; PDFs stay gated).
       if (req.method === "GET" && p.startsWith("/theater/pdfjs/")) {
         const rest = p.slice("/theater/pdfjs/".length);
         // The npm package keeps its library under build/, cmaps/, standard_fonts/.
         const file = safeJoin(PDFJS_DIR, rest);
-        if (!file || !existsSync(file)) {
+        if (!file) {
           res.writeHead(404);
           return res.end();
         }
-        return sendStaticFile(res, file, { cache: "public, max-age=86400" });
+        return await sendStaticFile(req, res, file, { cache: "public, max-age=86400" });
       }
       if (req.method === "GET" && p.startsWith("/theater/")) {
         const name = p.slice("/theater/".length).replace(/\/+$/, "");
@@ -1170,27 +1404,27 @@ export async function startTheater({
           res.writeHead(404);
           return res.end();
         }
-        return sendStaticFile(res, file, { cache: "no-cache" });
+        return await sendStaticFile(req, res, file, { cache: "no-cache" });
       }
       // Shared PWA icons and root touch icons live in the desk's public/ dir.
       if (req.method === "GET" && p.startsWith("/icons/")) {
         const name = p.slice("/icons/".length);
         const file = safeJoin(path.join(PUBLIC_DIR, "icons"), name);
-        if (!file || !existsSync(file)) {
+        if (!file) {
           res.writeHead(404);
           return res.end();
         }
-        return sendStaticFile(res, file, { cache: "public, max-age=86400" });
+        return await sendStaticFile(req, res, file, { cache: "public, max-age=86400" });
       }
       if (req.method === "GET" && (p === "/favicon.svg" || p === "/favicon.ico" || p === "/apple-touch-icon.png")) {
         const file = path.join(PUBLIC_DIR, p.slice(1));
         if (p === "/favicon.ico" && !existsSync(file)) {
-          return sendStaticFile(res, path.join(PUBLIC_DIR, "favicon.svg"), {
+          return await sendStaticFile(req, res, path.join(PUBLIC_DIR, "favicon.svg"), {
             cache: "public, max-age=86400",
             fallback: FALLBACK_FAVICON_SVG,
           });
         }
-        return sendStaticFile(res, file, {
+        return await sendStaticFile(req, res, file, {
           cache: "public, max-age=86400",
           ...(p === "/favicon.svg" || p === "/favicon.ico" ? { fallback: FALLBACK_FAVICON_SVG } : {}),
         });
@@ -1203,15 +1437,7 @@ export async function startTheater({
           return res.end();
         }
         const file = path.join(PUBLIC_DIR, name);
-        if (!existsSync(file)) {
-          res.writeHead(404);
-          return res.end();
-        }
-        res.writeHead(200, {
-          "Content-Type": name.endsWith(".woff2") ? "font/woff2" : "font/woff",
-          "Cache-Control": "public, max-age=86400",
-        });
-        return createReadStream(file).pipe(res);
+        return await sendStaticFile(req, res, file, { cache: "public, max-age=86400" });
       }
 
       // --- Auth endpoints ---
@@ -1266,11 +1492,23 @@ export async function startTheater({
       }
 
       if (ffmpegAvailable === null) {
-        try {
-          ffmpegAvailable = Boolean(await detectFfmpeg(ffmpegBin));
-        } catch {
-          ffmpegAvailable = false;
+        if (!ffmpegDetectPromise) {
+          ffmpegDetectPromise = detectFfmpeg(ffmpegBin)
+            .then((ok) => {
+              if (ffmpegAvailable === null) ffmpegAvailable = Boolean(ok);
+              return Boolean(ok);
+            })
+            .catch(() => {
+              // A transient spawn failure must not overwrite a detection that
+              // succeeded elsewhere (e.g. the startup warm-up).
+              if (ffmpegAvailable === null) ffmpegAvailable = false;
+              return false;
+            })
+            .finally(() => {
+              ffmpegDetectPromise = null;
+            });
         }
+        await ffmpegDetectPromise;
       }
 
       // --- Session management (for the device viewing this page) ---
@@ -1321,7 +1559,9 @@ export async function startTheater({
           mode: "search",
           kind: url.searchParams.get("kind") || "all",
           limit: Number(url.searchParams.get("limit")) || 150,
+          isAborted: () => req.destroyed || res.destroyed,
         });
+        if (res.destroyed || req.destroyed) return;
         if (!data.ok) return send(res, data.status || 400, { error: data.error });
         return send(res, 200, data);
       }
@@ -1339,14 +1579,40 @@ export async function startTheater({
           mode: "smart",
           view,
           limit: Number(url.searchParams.get("limit")) || 300,
+          isAborted: () => req.destroyed || res.destroyed,
         });
+        if (res.destroyed || req.destroyed) return;
         if (!data.ok) return send(res, data.status || 400, { error: data.error });
         return send(res, 200, { ...data, view });
       }
 
       if (req.method === "GET" && p === "/api/previews") {
         const roots = await rootsNow();
-        const data = await folderPreviews(roots, url.searchParams.get("root") || "lib", url.searchParams.get("rel") || "");
+        const rootId = url.searchParams.get("root") || "lib";
+        const rels = url.searchParams.getAll("rel").slice(0, 32);
+        // Batch form: ?root=lib&rel=a&rel=b&... lets the client fetch previews
+        // for all visible folder tiles in one round trip.
+        if (rels.length > 1) {
+          // Null-prototype map: rel values are arbitrary folder names and may
+          // collide with Object.prototype keys ("__proto__", "constructor").
+          const previews = Object.create(null);
+          let index = 0;
+          const worker = async () => {
+            while (index < rels.length) {
+              const rel = rels[index];
+              index += 1;
+              try {
+                const data = await folderPreviews(roots, rootId, rel);
+                previews[rel] = data.ok ? data.previews || [] : [];
+              } catch {
+                previews[rel] = [];
+              }
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(4, rels.length) }, worker));
+          return send(res, 200, { previews });
+        }
+        const data = await folderPreviews(roots, rootId, rels[0] || url.searchParams.get("rel") || "");
         if (!data.ok) return send(res, data.status || 400, { error: data.error });
         return send(res, 200, data);
       }
@@ -1364,7 +1630,7 @@ export async function startTheater({
         return { ...resolved, stat: st };
       }
 
-      if (req.method === "GET" && p === "/api/thumb") {
+      if ((req.method === "GET" || req.method === "HEAD") && p === "/api/thumb") {
         const target = await mediaTarget();
         if (!target.ok) return send(res, target.status || 400, { error: target.error });
         const kind = await classifyFile(target.realPath, path.basename(target.realPath));
@@ -1375,26 +1641,39 @@ export async function startTheater({
           ffmpegAvailable: Boolean(ffmpegAvailable),
           ffmpegBin,
           tSeconds: Number.isFinite(tRaw) && tRaw > 0 ? tRaw : null,
+          statInfo: target.stat,
         });
         if (!thumb.ok) return send(res, thumb.status || 404, { error: "No thumbnail available." });
         if (thumb.mode === "raw") {
-          const rawSt = await stat(thumb.path).catch(() => null);
           const rawHeaders = {
             "Content-Type": thumb.mime,
-            "Cache-Control": "private, max-age=600",
-            ...(rawSt ? { "Content-Length": String(rawSt.size) } : {}),
+            "Cache-Control": "private, max-age=3600",
+            ...(Number.isFinite(thumb.size) ? { "Content-Length": String(thumb.size) } : {}),
+            ...(Number.isFinite(thumb.mtimeMs)
+              ? {
+                  ETag: `"raw-${Math.round(thumb.mtimeMs)}-${thumb.size || 0}"`,
+                  "Last-Modified": new Date(thumb.mtimeMs).toUTCString(),
+                }
+              : {}),
           };
           if (thumb.mime === "image/svg+xml") {
             // Same sandbox as /api/file: an SVG must never script the theater origin.
             rawHeaders["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
           }
+          if (rawHeaders.ETag && req.headers["if-none-match"] === rawHeaders.ETag) {
+            res.writeHead(304, { ETag: rawHeaders.ETag, "Cache-Control": rawHeaders["Cache-Control"] });
+            return res.end();
+          }
           res.writeHead(200, rawHeaders);
-          const stream = createReadStream(thumb.path);
+          if (req.method === "HEAD") return res.end();
+          const stream = createReadStream(thumb.path, { highWaterMark: MEDIA_HIGH_WATER_MARK });
           stream.on("error", () => res.destroy());
           res.on("close", () => stream.destroy());
           return stream.pipe(res);
         }
-        return serveFileRange(req, res, thumb.path, "image/jpeg", { "Cache-Control": "private, max-age=600" });
+        return await serveFileRange(req, res, thumb.path, "image/jpeg", {
+          "Cache-Control": "private, max-age=86400",
+        });
       }
 
       if (req.method === "GET" && p === "/api/info") {
@@ -1403,7 +1682,7 @@ export async function startTheater({
         const kind = await classifyFile(target.realPath, path.basename(target.realPath));
         const base = { kind, hasFfmpeg: Boolean(ffmpegAvailable) };
         if ((kind === "video" || kind === "audio") && ffmpegAvailable) {
-          const info = await probeMedia(ffmpegBin, target.realPath);
+          const info = await probeMedia(ffmpegBin, target.realPath, { statInfo: target.stat });
           return send(res, 200, {
             ...base,
             duration: info?.duration ?? null,
@@ -1428,12 +1707,15 @@ export async function startTheater({
         if (kind !== "image") return send(res, 400, { error: "Not an image." });
         const ext = extOf(name);
         if (NATIVE_IMAGE_EXTS.has(ext)) {
-          const extra = { "Cache-Control": "private, max-age=120" };
+          const extra = { "Cache-Control": "private, max-age=3600" };
           if (mimeOf(name) === "image/svg+xml") {
             // Same sandbox as /api/file: an SVG must never script the theater origin.
             extra["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
           }
-          return serveFileRange(req, res, target.realPath, mimeOf(name), extra);
+          return await serveFileRange(req, res, target.realPath, mimeOf(name), extra, {
+            statInfo: target.stat,
+            highWaterMark: MEDIA_HIGH_WATER_MARK,
+          });
         }
         if (!ffmpegAvailable) {
           return send(res, 415, {
@@ -1448,8 +1730,8 @@ export async function startTheater({
             code: "IMAGE_CONVERT_FAILED",
           });
         }
-        return serveFileRange(req, res, converted.path, "image/jpeg", {
-          "Cache-Control": "private, max-age=600",
+        return await serveFileRange(req, res, converted.path, "image/jpeg", {
+          "Cache-Control": "private, max-age=86400",
         });
       }
 
@@ -1474,11 +1756,23 @@ export async function startTheater({
         }
         const st = target.stat;
         if (st.size > 8 * 1024 * 1024) return send(res, 413, { error: "Subtitle file is too large." });
-        const raw = await readFile(target.realPath, "utf8");
-        const vtt = toVtt(raw);
+        const cacheKey = `side|${target.realPath}|${st.size}|${Math.round(st.mtimeMs)}`;
+        let vtt = subCache.get(cacheKey);
+        if (!vtt) {
+          const raw = await readFile(target.realPath, "utf8");
+          vtt = toVtt(raw);
+          cacheVtt(cacheKey, vtt);
+        }
+        const etag = `"${createHash("sha1").update(vtt).digest("hex").slice(0, 16)}"`;
+        if (req.headers["if-none-match"] === etag) {
+          res.writeHead(304, { ETag: etag, "Cache-Control": "private, max-age=3600" });
+          return res.end();
+        }
         res.writeHead(200, {
           "Content-Type": "text/vtt; charset=utf-8",
-          "Cache-Control": "no-store",
+          "Cache-Control": "private, max-age=3600",
+          ETag: etag,
+          Vary: "Accept-Encoding",
         });
         return res.end(vtt);
       }
@@ -1492,7 +1786,7 @@ export async function startTheater({
             code: "FFMPEG_REQUIRED",
           });
         }
-        const info = await probeMedia(ffmpegBin, target.realPath);
+        const info = await probeMedia(ffmpegBin, target.realPath, { statInfo: target.stat });
         const idx = Number(url.searchParams.get("index"));
         const subs = info?.subtitleStreams || [];
         const track = Number.isInteger(idx) ? subs[idx] : null;
@@ -1503,21 +1797,26 @@ export async function startTheater({
         const cacheKey = `${target.realPath}|${Math.round(target.stat.mtimeMs)}|${track.index}`;
         let vtt = subCache.get(cacheKey);
         if (!vtt) {
-          const r = await captureFfmpeg(ffmpegBin, [
-            "-nostdin", "-hide_banner", "-loglevel", "error",
-            "-i", target.realPath,
-            "-map", `0:s:${track.index}`,
-            "-f", "webvtt", "pipe:1",
-          ], { timeoutMs: 25000, maxBytes: 8 * 1024 * 1024 });
-          if (!r.ok) return send(res, 422, { error: "This subtitle track couldn’t be extracted." });
-          vtt = r.stdout;
-          if (!/^\s*WEBVTT/.test(vtt)) vtt = "WEBVTT\n\n" + vtt;
-          subCache.set(cacheKey, vtt);
-          if (subCache.size > 60) {
-            const oldest = subCache.keys().next().value;
-            if (oldest) subCache.delete(oldest);
+          let task = subInflight.get(cacheKey);
+          if (!task) {
+            task = (async () => {
+              const r = await captureFfmpeg(ffmpegBin, [
+                "-nostdin", "-hide_banner", "-loglevel", "error",
+                "-i", target.realPath,
+                "-map", `0:s:${track.index}`,
+                "-f", "webvtt", "pipe:1",
+              ], { timeoutMs: 25000, maxBytes: 8 * 1024 * 1024 });
+              if (!r.ok) return null;
+              let text = r.stdout;
+              if (!/^\s*WEBVTT/.test(text)) text = "WEBVTT\n\n" + text;
+              cacheVtt(cacheKey, text);
+              return text;
+            })().finally(() => subInflight.delete(cacheKey));
+            subInflight.set(cacheKey, task);
           }
+          vtt = await task;
         }
+        if (!vtt) return send(res, 422, { error: "This subtitle track couldn’t be extracted." });
         res.writeHead(200, {
           "Content-Type": "text/vtt; charset=utf-8",
           "Cache-Control": "no-store",
@@ -1525,7 +1824,7 @@ export async function startTheater({
         return res.end(vtt);
       }
 
-      if (req.method === "GET" && p === "/api/file") {
+      if ((req.method === "GET" || req.method === "HEAD") && p === "/api/file") {
         const target = await mediaTarget();
         if (!target.ok) return send(res, target.status || 400, { error: target.error });
         const name = path.basename(target.realPath);
@@ -1545,12 +1844,15 @@ export async function startTheater({
           res.on("close", () => stream.destroy());
           return stream.pipe(res);
         }
-        const extra = { "Cache-Control": "private, max-age=120" };
+        const extra = { "Cache-Control": "private, max-age=3600" };
         if (mimeOf(name) === "image/svg+xml") {
           // Never let an SVG run scripts with the theater's origin privileges.
           extra["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
         }
-        return serveFileRange(req, res, target.realPath, mimeOf(name), extra);
+        return await serveFileRange(req, res, target.realPath, mimeOf(name), extra, {
+          statInfo: target.stat,
+          highWaterMark: MEDIA_HIGH_WATER_MARK,
+        });
       }
 
       if ((req.method === "GET" || req.method === "HEAD") && p === "/api/zip") {
@@ -1659,7 +1961,12 @@ export async function startTheater({
             });
           }
           if (req.destroyed || res.destroyed) return;
-          const info = await probeMedia(ffmpegBin, target.realPath);
+          // HEAD probes must not spawn ffmpeg or hardware-encoder tests.
+          if (req.method === "HEAD") {
+            res.writeHead(200, { "Content-Type": "video/mp4", "Cache-Control": "no-store" });
+            return res.end();
+          }
+          const info = await probeMedia(ffmpegBin, target.realPath, { statInfo: target.stat });
           if (req.destroyed || res.destroyed) return;
           let audioIndex = 0;
           if (audioParam != null && audioParam !== "") {
@@ -1681,14 +1988,13 @@ export async function startTheater({
           }
           const hwEncoder = plan.videoCopy ? null : await detectHwEncoder(ffmpegBin);
           if (req.destroyed || res.destroyed) return;
-          if (req.method === "HEAD") {
-            res.writeHead(200, { "Content-Type": "video/mp4", "Cache-Control": "no-store" });
-            return res.end();
-          }
           return streamConverted(req, res, ffmpegBin, target.realPath, plan, { startSec, hwEncoder });
         }
-        return serveFileRange(req, res, target.realPath, mimeOf(target.realPath), {
-          "Cache-Control": "private, max-age=60",
+        return await serveFileRange(req, res, target.realPath, mimeOf(target.realPath), {
+          "Cache-Control": "private, max-age=3600",
+        }, {
+          statInfo: target.stat,
+          highWaterMark: MEDIA_HIGH_WATER_MARK,
         });
       }
 
@@ -1734,6 +2040,41 @@ export async function startTheater({
   }
   const port = server.address().port;
   const lanHost = lanAddress();
+  // Long-lived keep-alive sockets cut connection setup overhead for thumbnail
+  // bursts and video Range requests over Wi-Fi.
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 70000;
+
+  // Warm the static shell cache, ffmpeg detection and hardware-encoder probe
+  // after listening so the first folder open / first conversion starts fast.
+  const WARM_STATIC = [
+    "index.html",
+    "app.js",
+    "player.js",
+    "ui.js",
+    "resume.js",
+    "theater.css",
+    "pdf-viewer.js",
+    "pdf-viewer.css",
+    "sw.js",
+    "manifest.webmanifest",
+    "vendor/qrcode.mjs",
+  ];
+  void (async () => {
+    await Promise.allSettled(WARM_STATIC.map((name) => getStaticEntry(path.join(THEATER_DIR, name))));
+    try {
+      if (ffmpegAvailable === null) {
+        ffmpegAvailable = Boolean(await detectFfmpeg(ffmpegBin));
+      }
+    } catch {
+      if (ffmpegAvailable === null) ffmpegAvailable = false;
+    }
+    if (ffmpegAvailable) {
+      try {
+        await detectHwEncoder(ffmpegBin);
+      } catch {}
+    }
+  })();
 
   function info() {
     return {

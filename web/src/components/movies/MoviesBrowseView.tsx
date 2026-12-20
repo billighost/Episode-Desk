@@ -17,7 +17,6 @@ interface MoviesBrowseViewProps {
   searchScope: SearchScope;
   onSearchScopeChange: (scope: SearchScope) => void;
   unifiedContent?: React.ReactNode;
-  scrollProgress: number;
   heroInputRef: React.RefObject<HTMLInputElement | null>;
   featured: MovieCatalogItem[];
   loadingHome: boolean;
@@ -36,16 +35,14 @@ interface MoviesBrowseViewProps {
   fetchStatus?: (autoConnect?: boolean) => Promise<{ connected?: boolean; inspectUrl?: string } | null>;
   onResolveUrl?: (url: string) => Promise<boolean>;
   onSuggest?: (term: string) => Promise<string[]>;
-  onPickSuggestion?: (term: string) => void;
 }
 
-export const MoviesBrowseView: React.FC<MoviesBrowseViewProps> = ({
+const MoviesBrowseViewInner: React.FC<MoviesBrowseViewProps> = ({
   query,
   onQueryChange,
   searchScope,
   onSearchScopeChange,
   unifiedContent,
-  scrollProgress,
   heroInputRef,
   featured,
   loadingHome,
@@ -64,7 +61,6 @@ export const MoviesBrowseView: React.FC<MoviesBrowseViewProps> = ({
   fetchStatus,
   onResolveUrl,
   onSuggest,
-  onPickSuggestion,
 }) => {
   const savedByTitle = useMemo(() => {
     const map = new Map<string, Set<string>>();
@@ -190,7 +186,6 @@ export const MoviesBrowseView: React.FC<MoviesBrowseViewProps> = ({
       <HeroSearch
         query={query}
         onQueryChange={onQueryChange}
-        scrollProgress={scrollProgress}
         inputRef={heroInputRef}
         placeholder="Search movies & series…"
         searchScope={searchScope}
@@ -198,7 +193,6 @@ export const MoviesBrowseView: React.FC<MoviesBrowseViewProps> = ({
         onSearchScopeChange={onSearchScopeChange}
         onResolveUrl={onResolveUrl}
         suggest={onSuggest}
-        onPickSuggestion={onPickSuggestion}
         hasResults={isSearchMode && searchResults.length > 0}
       />
 
@@ -494,3 +488,5 @@ export const MoviesBrowseView: React.FC<MoviesBrowseViewProps> = ({
     </div>
   );
 };
+
+export const MoviesBrowseView = React.memo(MoviesBrowseViewInner);

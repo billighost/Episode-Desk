@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import {
   Captions,
   Check,
@@ -44,6 +44,49 @@ interface SettingsDrawerProps {
 
 const QUALITIES: AnimeVideoQuality[] = [1080, 720, 480, 360];
 
+const QUALITY_OPTIONS: FirnOption[] = QUALITIES.map((q) => ({
+  value: String(q),
+  label: `${q}p`,
+}));
+const AUDIO_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "sub", label: "Subtitled" },
+  { value: "dub", label: "English dub" },
+];
+const FALLBACK_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "allow", label: "Allow lower" },
+  { value: "exact", label: "Exact only" },
+];
+const ERROR_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "pause", label: "Pause queue" },
+  { value: "continue", label: "Continue" },
+];
+const NOTIFY_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "off", label: "Off" },
+  { value: "on", label: "Notify me" },
+];
+const SPEED_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "0", label: "Unlimited" },
+  { value: String(5 * 1024 * 1024), label: "5 MB/s" },
+  { value: String(2 * 1024 * 1024), label: "2 MB/s" },
+  { value: String(1024 * 1024), label: "1 MB/s" },
+];
+const ACCEL_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "off", label: "Off" },
+  { value: "balanced", label: "Balanced · 8" },
+  { value: "turbo", label: "Turbo · 16" },
+];
+const AFTER_QUEUE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "none", label: "Stay" },
+  { value: "notify", label: "Notify" },
+  { value: "sleep", label: "Sleep PC" },
+];
+
+let lastSeenFormatter: Intl.DateTimeFormat | null = null;
+// Timestamp of the last successful warm request: re-warm on later opens once
+// the helper has had time to exit, but avoid re-warming on every re-render.
+let pickerWarmedAt = 0;
+const PICKER_WARM_TTL_MS = 30_000;
+
 const IDLE_LOCK_OPTIONS = [0, 15, 30, 60] as const;
 
 const THEATER_IDLE_OPTIONS: FirnOption[] = [
@@ -65,10 +108,13 @@ function formatLastSeen(ts: number | undefined): string {
   if (minutes < 1) return "Just now";
   if (minutes < 60) return `${minutes} min ago`;
   try {
-    return new Date(ts).toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    if (!lastSeenFormatter) {
+      lastSeenFormatter = new Intl.DateTimeFormat([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+    return lastSeenFormatter.format(new Date(ts));
   } catch {
     return new Date(ts).toLocaleTimeString();
   }
@@ -90,7 +136,7 @@ const DEFAULT_SUBTITLE_OPTIONS: FirnOption<string>[] = [
 ];
 
 /** A tiny labelled segmented control so every settings row reads the same. */
-const SegRow: React.FC<{
+const SegRowInner: React.FC<{
   label: string;
   options: Array<{ value: string; label: string }>;
   current: string;
@@ -134,7 +180,9 @@ const SegRow: React.FC<{
   );
 };
 
-export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
+const SegRow = memo(SegRowInner);
+
+const SettingsDrawerInner: React.FC<SettingsDrawerProps> = ({
   open,
   preferences,
   prefsLoaded,
@@ -197,12 +245,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   // Opening Settings is a strong hint that "Add folder" is next; top up the
   // persistent native picker helper so the dialog appears instantly.
   useEffect(() => {
-    if (!open) return;
+    if (!open || Date.now() - pickerWarmedAt < PICKER_WARM_TTL_MS) return;
     void fetch("/api/system/picker/warm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
-    }).catch(() => {});
+    })
+      .then((res) => {
+        if (res.ok) pickerWarmedAt = Date.now();
+      })
+      .catch(() => {});
   }, [open]);
   const [theme, setTheme] = useState<"firn" | "nocturne">(currentTheme);
   const chooseTheme = (next: "firn" | "nocturne") => {
@@ -413,7 +465,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           <SegRow
             label="Default resolution"
             current={String(quality)}
-            options={QUALITIES.map((q) => ({ value: String(q), label: `${q}p` }))}
+            options={QUALITY_OPTIONS}
             onChange={(next) => {
               const q = Number(next) as AnimeVideoQuality;
               setQuality(q);
@@ -460,10 +512,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           <SegRow
             label="Default anime audio"
             current={audio}
-            options={[
-              { value: "sub", label: "Subtitled" },
-              { value: "dub", label: "English dub" },
-            ]}
+            options={AUDIO_OPTIONS}
             onChange={(next) => {
               setAudio(next as AudioTrack);
               scheduleSave({ audio: next as AudioTrack });
@@ -524,10 +573,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           <SegRow
             label="Lower-quality fallback"
             current={fallback ? "allow" : "exact"}
-            options={[
-              { value: "allow", label: "Allow lower" },
-              { value: "exact", label: "Exact only" },
-            ]}
+            options={FALLBACK_OPTIONS}
             onChange={(next) => {
               const allow = next === "allow";
               setFallback(allow);
@@ -538,10 +584,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           <SegRow
             label="On episode error"
             current={onError}
-            options={[
-              { value: "pause", label: "Pause queue" },
-              { value: "continue", label: "Continue" },
-            ]}
+            options={ERROR_OPTIONS}
             onChange={(next) => {
               setOnError(next as ErrorPolicy);
               scheduleSave({ onError: next as ErrorPolicy });
@@ -552,10 +595,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           <SegRow
             label="Desktop notifications"
             current={desktopNotifications ? "on" : "off"}
-            options={[
-              { value: "off", label: "Off" },
-              { value: "on", label: "Notify me" },
-            ]}
+            options={NOTIFY_OPTIONS}
             onChange={(next) => {
               const on = next === "on";
               setDesktopNotifications(on);
@@ -570,12 +610,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           <SegRow
             label="Bandwidth cap"
             current={String(speedLimit)}
-            options={[
-              { value: "0", label: "Unlimited" },
-              { value: String(5 * 1024 * 1024), label: "5 MB/s" },
-              { value: String(2 * 1024 * 1024), label: "2 MB/s" },
-              { value: String(1024 * 1024), label: "1 MB/s" },
-            ]}
+            options={SPEED_OPTIONS}
             onChange={(next) => {
               const n = Number(next);
               setSpeedLimit(n);
@@ -587,11 +622,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           <SegRow
             label="Download acceleration"
             current={acceleration}
-            options={[
-              { value: "off", label: "Off" },
-              { value: "balanced", label: "Balanced · 8" },
-              { value: "turbo", label: "Turbo · 16" },
-            ]}
+            options={ACCEL_OPTIONS}
             onChange={(next) => {
               const mode = next as "off" | "balanced" | "turbo";
               setAcceleration(mode);
@@ -603,11 +634,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           <SegRow
             label="When the queue finishes"
             current={afterQueue}
-            options={[
-              { value: "none", label: "Stay" },
-              { value: "notify", label: "Notify" },
-              { value: "sleep", label: "Sleep PC" },
-            ]}
+            options={AFTER_QUEUE_OPTIONS}
             onChange={(next) => {
               const mode = next as "none" | "notify" | "sleep";
               setAfterQueue(mode);
@@ -927,6 +954,11 @@ function currentTheme(): "firn" | "nocturne" {
     return "firn";
   }
 }
+
+export const SettingsDrawer = memo(
+  SettingsDrawerInner,
+  (prev, next) => !prev.open && !next.open,
+);
 
 export function applyTheme(next: "firn" | "nocturne") {
   const root = document.documentElement;

@@ -1,17 +1,14 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/dm-sans";
-import "@fontsource-variable/fraunces";
-import "@fontsource-variable/fraunces/wght-italic.css";
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/ibm-plex-mono/500.css";
-import "@fontsource/ibm-plex-mono/600.css";
+import "./styles/fonts.css";
 import "./styles/firn.css";
 import "./styles/upgrades.css";
 import { App } from "./App";
 
-const BOOT_MIN_MS = 420;
-const BOOT_FADE_MS = 360;
+const BOOT_MIN_MS = 120;
+// Must be >= the #boot CSS opacity transition (0.32s) so the fade completes
+// before the element is removed.
+const BOOT_FADE_MS = 340;
 
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;

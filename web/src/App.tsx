@@ -31,6 +31,8 @@ const FALLBACK_PREFS: DeskPreferences = {
   muxSubtitles: false,
 };
 
+const EMPTY_WATCHLIST: Array<{ title: string; session?: string }> = [];
+
 function readProviderFromHash(): ProviderId {
   if (typeof window === "undefined") return "anime";
   return /^#\/?movies\b/i.test(window.location.hash) ? "movies" : "anime";
@@ -69,28 +71,30 @@ export const App: React.FC = () => {
   } = useDeskState();
 
   const isMovies = provider === "movies";
-  const anime = useAnimeCatalog();
-  const movies = useMoviesCatalog(isMovies);
+  // Only the active provider fetches its home feed, and provider-level search
+  // is skipped while the unified "All" scope owns the query.
+  const anime = useAnimeCatalog(!isMovies, searchScope !== "all");
+  const movies = useMoviesCatalog(isMovies, searchScope !== "all");
 
   const activeQuery = isMovies ? movies.query : anime.query;
   const unified = useUnifiedSearch(searchScope === "all", activeQuery);
 
-  const { progress: scrollProgress, docked: searchDocked } = useScrollMorph(
-    18,
-    144,
-  );
+  const { scrolled, docked: searchDocked } = useScrollMorph(18, 144);
   const [queueOpen, setQueueOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [theaterBusy, setTheaterBusy] = useState<boolean>(false);
-  const toggleTheaterFromNavbar = async (enable: boolean) => {
-    setTheaterBusy(true);
-    try {
-      await toggleTheater(enable);
-    } finally {
-      setTheaterBusy(false);
-    }
-  };
+  const toggleTheaterFromNavbar = useCallback(
+    async (enable: boolean) => {
+      setTheaterBusy(true);
+      try {
+        await toggleTheater(enable);
+      } finally {
+        setTheaterBusy(false);
+      }
+    },
+    [toggleTheater],
+  );
 
   // Upgrade #15: opening a drawer asks the server for a fresh snapshot instead
   // of running a background 3.5s poll.
@@ -108,25 +112,46 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const { activeJobsCount, runningCount, waitingCount, totalQueueCount, activePercent } = useMemo(() => {
+    const items = snapshot?.items || [];
+    const running = items.filter((j) => isActiveJob(j.status));
+    const pcts = running
+      .map((j) => (j.progress?.percent != null ? j.progress.percent : null))
+      .filter((p): p is number => p != null);
+    const waiting = items.filter((j) => j.status === "queued").length;
+    return {
+      activeJobsCount: running.length + waiting,
+      runningCount: running.length,
+      waitingCount: waiting,
+      totalQueueCount: items.length,
+      activePercent: pcts.length
+        ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length)
+        : null,
+    };
+  }, [snapshot?.items]);
+
   // Upgrade #53: the tab title carries live progress, so a background tab
   // still tells you what the desk is doing.
   useEffect(() => {
-    const items = snapshot?.items || [];
-    const active = items.filter((j) => isActiveJob(j.status)).length;
-    const waiting = items.filter((j) => j.status === "queued").length;
-    if (active > 0) {
-      document.title = `(${active} downloading) Episode Desk`;
-    } else if (waiting > 0) {
-      document.title = `(${waiting} queued) Episode Desk`;
+    if (runningCount > 0) {
+      document.title = `(${runningCount} downloading) Episode Desk`;
+    } else if (waitingCount > 0) {
+      document.title = `(${waitingCount} queued) Episode Desk`;
     } else {
       document.title = "Episode Desk";
     }
-  }, [snapshot?.items]);
+  }, [runningCount, waitingCount]);
 
   const preferences = snapshot?.preferences || FALLBACK_PREFS;
 
   // Upgrade #63: desktop OS notifications when a background download hits a
   // verification check or the queue finishes. Opt-in via Settings.
+  // Keyed on a lightweight status signature so progress-only ticks never
+  // rebuild the previous-status map.
+  const queueStatusSignature = useMemo(
+    () => (snapshot?.items || []).map((i) => `${i.id}:${i.status}`).join("|"),
+    [snapshot?.items],
+  );
   const notifyPrevRef = useRef<Map<string, string>>(new Map());
   useEffect(() => {
     if (!snapshot || !preferences.desktopNotifications) {
@@ -162,7 +187,8 @@ export const App: React.FC = () => {
       }
     }
     notifyPrevRef.current = next;
-  }, [snapshot, preferences.desktopNotifications]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queueStatusSignature, preferences.desktopNotifications]);
 
   const heroInputRef = useRef<HTMLInputElement | null>(null);
   const dockedInputRef = useRef<HTMLInputElement | null>(null);
@@ -171,14 +197,83 @@ export const App: React.FC = () => {
   const gridScrollRef = useRef<number>(0);
   const detailOpenRef = useRef<boolean>(false);
 
+  const syncHash = useCallback(
+    (targetProvider: ProviderId, mode: "push" | "replace" = "replace") => {
+      const nextHash = targetProvider === "movies" ? "#movies" : "";
+      const url = nextHash || window.location.pathname + window.location.search;
+      try {
+        if (mode === "push") window.history.pushState(null, "", url);
+        else window.history.replaceState(null, "", url);
+      } catch {}
+    },
+    [],
+  );
+
   // Upgrade #35 + #36: browser history for provider tabs AND detail views.
   // Hash shapes: #anime/<session>, #movies/<session>, #movies (grid), # (anime grid).
-  const pushDetailHash = (targetProvider: ProviderId, session: string) => {
+  const pushDetailHash = useCallback((targetProvider: ProviderId, session: string) => {
     const hash = targetProvider === "movies" ? `#movies/${encodeURIComponent(session)}` : `#anime/${encodeURIComponent(session)}`;
     try {
       window.history.pushState({ detail: true }, "", hash);
     } catch {}
-  };
+  }, []);
+
+  const { openSeries: openAnimeSeries, closeSeries: closeAnimeSeries } = anime;
+  const { openItem: openMovieItem, closeItem: closeMovieItem } = movies;
+  const { activeSessionSlug: animeActiveSlug } = anime;
+  const { activeSessionSlug: movieActiveSlug } = movies;
+  const { setQuery: setAnimeQuery, query: animeQuery, retryHome: retryAnimeHome } = anime;
+  const { setQuery: setMovieQuery, query: movieQuery, retryHome: retryMovieHome } = movies;
+
+  const openAnimeDetail = useCallback(
+    (session: string) => {
+      if (!detailOpenRef.current) gridScrollRef.current = window.scrollY;
+      detailOpenRef.current = true;
+      void openAnimeSeries(session);
+      pushDetailHash("anime", session);
+    },
+    [openAnimeSeries, pushDetailHash],
+  );
+
+  const openMovieDetail = useCallback(
+    (session: string) => {
+      if (!detailOpenRef.current) gridScrollRef.current = window.scrollY;
+      detailOpenRef.current = true;
+      void openMovieItem(session);
+      pushDetailHash("movies", session);
+    },
+    [openMovieItem, pushDetailHash],
+  );
+
+  const closeDetail = useCallback(
+    (targetProvider: ProviderId) => {
+      if (targetProvider === "movies") closeMovieItem();
+      else closeAnimeSeries();
+      detailOpenRef.current = false;
+      // If this detail entry was pushed by us, step back so the browser Back
+      // button does not reopen the title we just closed. A deep-linked entry has
+      // no previous in-app state, so it is replaced instead (never navigates away).
+      const pushedDetail =
+        Boolean((window.history.state as { detail?: boolean } | null)?.detail) &&
+        window.history.length > 1;
+      if (pushedDetail) {
+        try {
+          window.history.back();
+        } catch {
+          syncHash(targetProvider, "replace");
+        }
+      } else {
+        syncHash(targetProvider, "replace");
+      }
+      // Upgrade #36: return to the exact card row the user came from.
+      const y = gridScrollRef.current;
+      gridScrollRef.current = 0;
+      if (y > 0) {
+        window.requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "auto" }));
+      }
+    },
+    [closeAnimeSeries, closeMovieItem, syncHash],
+  );
 
   const applyLocation = (opts: { restoreScroll?: boolean } = {}) => {
     const hash = window.location.hash || "";
@@ -190,15 +285,15 @@ export const App: React.FC = () => {
         setProvider(nextProvider);
       }
       if (nextProvider === "movies") {
-        if (movies.activeSessionSlug !== session) void movies.openItem(session);
-      } else if (anime.activeSessionSlug !== session) {
-        void anime.openSeries(session);
+        if (movieActiveSlug !== session) void openMovieItem(session);
+      } else if (animeActiveSlug !== session) {
+        void openAnimeSeries(session);
       }
       return;
     }
     // No detail in the hash: close any open detail and show the grid.
-    if (movies.activeSessionSlug) movies.closeItem();
-    if (anime.activeSessionSlug) anime.closeSeries();
+    if (movieActiveSlug) closeMovieItem();
+    if (animeActiveSlug) closeAnimeSeries();
     const nextProvider: ProviderId = /^#\/?movies\b/i.test(hash) ? "movies" : "anime";
     if (nextProvider !== provider) setProvider(nextProvider);
     if (opts.restoreScroll && gridScrollRef.current > 0) {
@@ -215,8 +310,8 @@ export const App: React.FC = () => {
     const nextProvider = detailMatch[1].toLowerCase() as ProviderId;
     const session = decodeURIComponent(detailMatch[2]);
     if (nextProvider !== provider) setProvider(nextProvider);
-    if (nextProvider === "movies") void movies.openItem(session);
-    else void anime.openSeries(session);
+    if (nextProvider === "movies") void openMovieItem(session);
+    else void openAnimeSeries(session);
     detailOpenRef.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -235,181 +330,179 @@ export const App: React.FC = () => {
       window.removeEventListener("popstate", onPopState);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [provider, movies.activeSessionSlug, anime.activeSessionSlug]);
+  }, [provider, movieActiveSlug, animeActiveSlug]);
 
-  const syncHash = (targetProvider: ProviderId, mode: "push" | "replace" = "replace") => {
-    const nextHash = targetProvider === "movies" ? "#movies" : "";
-    const url = nextHash || window.location.pathname + window.location.search;
-    try {
-      if (mode === "push") window.history.pushState(null, "", url);
-      else window.history.replaceState(null, "", url);
-    } catch {}
-  };
-
-  const openAnimeDetail = (session: string) => {
-    if (!detailOpenRef.current) gridScrollRef.current = window.scrollY;
-    detailOpenRef.current = true;
-    void anime.openSeries(session);
-    pushDetailHash("anime", session);
-  };
-
-  const openMovieDetail = (session: string) => {
-    if (!detailOpenRef.current) gridScrollRef.current = window.scrollY;
-    detailOpenRef.current = true;
-    void movies.openItem(session);
-    pushDetailHash("movies", session);
-  };
-
-  const closeDetail = (targetProvider: ProviderId) => {
-    if (targetProvider === "movies") movies.closeItem();
-    else anime.closeSeries();
-    detailOpenRef.current = false;
-    // If this detail entry was pushed by us, step back so the browser Back
-    // button does not reopen the title we just closed. A deep-linked entry has
-    // no previous in-app state, so it is replaced instead (never navigates away).
-    const pushedDetail =
-      Boolean((window.history.state as { detail?: boolean } | null)?.detail) &&
-      window.history.length > 1;
-    if (pushedDetail) {
-      try {
-        window.history.back();
-      } catch {
-        syncHash(targetProvider, "replace");
-      }
-    } else {
-      syncHash(targetProvider, "replace");
-    }
-    // Upgrade #36: return to the exact card row the user came from.
-    const y = gridScrollRef.current;
-    gridScrollRef.current = 0;
-    if (y > 0) {
-      window.requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "auto" }));
-    }
-  };
-
-  const handleProviderChange = (next: RailValue) => {
-    // Upgrade #19: "All" is the unified search scope inside the provider rail.
-    if (next === "all") {
-      if (searchScope !== "all") {
-        setSearchScope("all");
-        // Migrate the query to whichever provider holds the current text.
-        if (provider === "movies" && !movies.query && anime.query) {
-          movies.setQuery(anime.query);
-        } else if (provider === "anime" && !anime.query && movies.query) {
-          anime.setQuery(movies.query);
+  const handleProviderChange = useCallback(
+    (next: RailValue) => {
+      // Upgrade #19: "All" is the unified search scope inside the provider rail.
+      if (next === "all") {
+        if (searchScope !== "all") {
+          setSearchScope("all");
+          // Migrate the query to whichever provider holds the current text.
+          if (provider === "movies" && !movieQuery && animeQuery) {
+            setMovieQuery(animeQuery);
+          } else if (provider === "anime" && !animeQuery && movieQuery) {
+            setAnimeQuery(movieQuery);
+          }
         }
+        return;
       }
-      return;
-    }
-    const target = next as ProviderId;
-    if (searchScope === "all") {
-      setSearchScope("current");
-      if (target === "movies" && !movies.query && anime.query) movies.setQuery(anime.query);
-      if (target === "anime" && !anime.query && movies.query) anime.setQuery(movies.query);
-    }
-    if (target === provider) return;
-    // A fresh provider visit must never inherit the other provider's failure
-    // panel. Clearing here is what makes switching tabs feel instant and clean.
-    if (target === "movies") movies.retryHome();
-    else anime.retryHome();
-    setProvider(target);
-    detailOpenRef.current = false;
-    syncHash(target, "replace");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+      const target = next as ProviderId;
+      if (searchScope === "all") {
+        setSearchScope("current");
+        if (target === "movies" && !movieQuery && animeQuery) setMovieQuery(animeQuery);
+        if (target === "anime" && !animeQuery && movieQuery) setAnimeQuery(movieQuery);
+      }
+      if (target === provider) return;
+      // A fresh provider visit must never inherit the other provider's failure
+      // panel. Clearing here is what makes switching tabs feel instant and clean.
+      if (target === "movies") retryMovieHome();
+      else retryAnimeHome();
+      setProvider(target);
+      detailOpenRef.current = false;
+      syncHash(target, "replace");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [
+      animeQuery,
+      movieQuery,
+      provider,
+      retryAnimeHome,
+      retryMovieHome,
+      searchScope,
+      setAnimeQuery,
+      setMovieQuery,
+      syncHash,
+    ],
+  );
 
   const inDetailView = isMovies
-    ? Boolean(movies.activeSessionSlug)
-    : Boolean(anime.activeSessionSlug);
+    ? Boolean(movieActiveSlug)
+    : Boolean(animeActiveSlug);
   const showDockedSearch = inDetailView || searchDocked;
 
-  const handleQueryChange = (nextQuery: string) => {
-    if (isMovies) {
-      movies.setQuery(nextQuery);
-      if (movies.activeSessionSlug && nextQuery.trim().length > 0) {
-        movies.closeItem();
-        detailOpenRef.current = false;
-        syncHash("movies", "replace");
+  const handleQueryChange = useCallback(
+    (nextQuery: string) => {
+      if (isMovies) {
+        setMovieQuery(nextQuery);
+        if (movieActiveSlug && nextQuery.trim().length > 0) {
+          closeMovieItem();
+          detailOpenRef.current = false;
+          syncHash("movies", "replace");
+        }
+      } else {
+        setAnimeQuery(nextQuery);
+        if (animeActiveSlug && nextQuery.trim().length > 0) {
+          closeAnimeSeries();
+          detailOpenRef.current = false;
+          syncHash("anime", "replace");
+        }
       }
-    } else {
-      anime.setQuery(nextQuery);
-      if (anime.activeSessionSlug && nextQuery.trim().length > 0) {
-        anime.closeSeries();
-        detailOpenRef.current = false;
-        syncHash("anime", "replace");
-      }
-    }
-  };
+    },
+    [
+      animeActiveSlug,
+      closeAnimeSeries,
+      closeMovieItem,
+      isMovies,
+      movieActiveSlug,
+      setAnimeQuery,
+      setMovieQuery,
+      syncHash,
+    ],
+  );
 
   // Upgrade #64: smart URL paste — ask the server to resolve the link, then
   // open the title (or switch provider + search) in one step.
-  const handleResolveUrl = async (rawUrl: string): Promise<boolean> => {
-    try {
-      const res = await fetch(
-        `/api/resolve-url?url=${encodeURIComponent(rawUrl)}`,
-      );
-      if (!res.ok) return false;
-      const data = (await res.json()) as {
-        matched?: boolean;
-        provider?: ProviderId;
-        session?: string;
-        query?: string;
-      };
-      if (!data.matched) return false;
-      if (data.provider === "anime" && data.session) {
-        if (searchScope === "all") setSearchScope("current");
-        if (provider !== "anime") {
-          setProvider("anime");
-          syncHash("anime", "replace");
+  const handleResolveUrl = useCallback(
+    async (rawUrl: string): Promise<boolean> => {
+      try {
+        const res = await fetch(
+          `/api/resolve-url?url=${encodeURIComponent(rawUrl)}`,
+        );
+        if (!res.ok) return false;
+        const data = (await res.json()) as {
+          matched?: boolean;
+          provider?: ProviderId;
+          session?: string;
+          query?: string;
+        };
+        if (!data.matched) return false;
+        if (data.provider === "anime" && data.session) {
+          if (searchScope === "all") setSearchScope("current");
+          if (provider !== "anime") {
+            setProvider("anime");
+            syncHash("anime", "replace");
+          }
+          setAnimeQuery("");
+          openAnimeDetail(data.session);
+          return true;
         }
-        anime.setQuery("");
-        openAnimeDetail(data.session);
-        return true;
-      }
-      if (data.provider === "movies") {
-        if (searchScope === "all") setSearchScope("current");
-        if (provider !== "movies") {
-          setProvider("movies");
-          syncHash("movies", "replace");
+        if (data.provider === "movies") {
+          if (searchScope === "all") setSearchScope("current");
+          if (provider !== "movies") {
+            setProvider("movies");
+            syncHash("movies", "replace");
+          }
+          const q = data.query || "";
+          setMovieQuery(q);
+          return true;
         }
-        const q = data.query || "";
-        movies.setQuery(q);
-        return true;
-      }
-    } catch {}
-    return false;
-  };
+      } catch {}
+      return false;
+    },
+    [openAnimeDetail, provider, searchScope, setAnimeQuery, setMovieQuery, syncHash],
+  );
 
   // Upgrade #79: typeahead suggestions (movies uses the BFF suggest endpoint;
   // anime reuses its search titles as a lightweight suggestion source).
+  // Small TTL cache + abort of superseded requests keeps typing snappy.
+  const suggestCacheRef = useRef(new Map<string, { at: number; items: string[] }>());
   const handleSuggest = useCallback(
     async (term: string): Promise<string[]> => {
-      if (isMovies) {
-        try {
-          const res = await fetch(
-            `/api/movies/suggest?q=${encodeURIComponent(term)}`,
-            { cache: "no-store" },
-          );
-          if (!res.ok) return [];
-          const data = (await res.json()) as { items?: string[] };
-          return data.items || [];
-        } catch {
-          return [];
+      if (!isMovies) return [];
+      const key = term.trim().toLowerCase();
+      if (!key) return [];
+      const cached = suggestCacheRef.current.get(key);
+      if (cached && Date.now() - cached.at < 60_000) return cached.items;
+      // Each caller owns its request: aborting a shared controller would cancel
+      // another input's in-flight typeahead (hero vs docked navbar search).
+      try {
+        const res = await fetch(
+          `/api/movies/suggest?q=${encodeURIComponent(term)}`,
+          { cache: "no-store" },
+        );
+        if (!res.ok) return [];
+        const data = (await res.json()) as { items?: string[] };
+        const items = data.items || [];
+        suggestCacheRef.current.set(key, { at: Date.now(), items });
+        if (suggestCacheRef.current.size > 40) {
+          const oldest = suggestCacheRef.current.keys().next().value;
+          if (oldest !== undefined) suggestCacheRef.current.delete(oldest);
         }
+        return items;
+      } catch {
+        return [];
       }
-      return [];
     },
     [isMovies],
   );
 
-  const handleLaunchBraveAndRetry = async () => {
+  const handleLaunchBraveAndRetry = useCallback(async () => {
     const connected = await launchBrave();
     if (connected) {
       if (isMovies) movies.refreshCurrent();
       else anime.refreshCurrent();
       if (searchScope === "all") unified.refresh();
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    anime.refreshCurrent,
+    isMovies,
+    launchBrave,
+    movies.refreshCurrent,
+    searchScope,
+    unified.refresh,
+  ]);
 
   const handleProviderChangeRef = useRef(handleProviderChange);
   handleProviderChangeRef.current = handleProviderChange;
@@ -467,56 +560,225 @@ export const App: React.FC = () => {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [queueOpen, settingsOpen, shortcutsOpen, showDockedSearch, provider, searchScope, inDetailView, isMovies]);
-
-  const { activeJobsCount, totalQueueCount, activePercent } = useMemo(() => {
-    const items = snapshot?.items || [];
-    const running = items.filter((j) => isActiveJob(j.status));
-    const pcts = running
-      .map((j) => (j.progress?.percent != null ? j.progress.percent : null))
-      .filter((p): p is number => p != null);
-    return {
-      activeJobsCount: items.filter(
-        (j) => isActiveJob(j.status) || j.status === "queued",
-      ).length,
-      totalQueueCount: items.length,
-      activePercent: pcts.length
-        ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length)
-        : null,
-    };
-  }, [snapshot?.items]);
+  }, [queueOpen, settingsOpen, shortcutsOpen, showDockedSearch, provider, searchScope, inDetailView, isMovies, closeDetail]);
 
   const library = snapshot?.history || [];
+  const watchlist = snapshot?.watchlist || EMPTY_WATCHLIST;
 
-  const unifiedResultsNode =
-    searchScope === "all" && activeQuery.trim().length > 0 ? (
-      <UnifiedSearchSection
-        query={activeQuery.trim()}
-        animeResults={unified.animeResults}
-        movieResults={unified.movieResults}
-        searching={unified.searching}
-        loadingMore={unified.loadingMore}
-        hasMoreMovies={unified.hasMoreMovies}
-        issue={unified.issue}
-        library={library}
-        onSelectAnime={(session) => {
-          if (provider !== "anime") {
-            setProvider("anime");
-          }
-          openAnimeDetail(session);
-        }}
-        onSelectMovie={(session) => {
-          if (provider !== "movies") {
-            setProvider("movies");
-          }
-          openMovieDetail(session);
-        }}
-        onLoadMoreMovies={() => {
-          void unified.loadMoreMovies();
-        }}
-        onRefresh={unified.refresh}
-      />
-    ) : undefined;
+  // Stable handlers passed down to memoized views.
+  const onBrandClick = useCallback(() => {
+    if (isMovies) {
+      closeMovieItem();
+      setMovieQuery("");
+    } else {
+      closeAnimeSeries();
+      setAnimeQuery("");
+    }
+    detailOpenRef.current = false;
+    syncHash(provider, "replace");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [closeAnimeSeries, closeMovieItem, isMovies, provider, setAnimeQuery, setMovieQuery, syncHash]);
+
+  const onToggleQueue = useCallback(() => {
+    setSettingsOpen(false);
+    setQueueOpen((v) => !v);
+  }, []);
+
+  const onToggleSettings = useCallback(() => {
+    setQueueOpen(false);
+    setSettingsOpen((v) => !v);
+  }, []);
+
+  const onToggleQueueClose = useCallback(() => setQueueOpen(false), []);
+  const onToggleSettingsClose = useCallback(() => setSettingsOpen(false), []);
+
+  const onBackFromMovies = useCallback(() => closeDetail("movies"), [closeDetail]);
+  const onBackFromAnime = useCallback(() => closeDetail("anime"), [closeDetail]);
+  const onCloseShortcuts = useCallback(() => setShortcutsOpen(false), []);
+
+  const onToggleTheater = useCallback(
+    (enable: boolean) => {
+      void toggleTheaterFromNavbar(enable);
+    },
+    [toggleTheaterFromNavbar],
+  );
+
+  const onOpenFolder = useCallback(
+    (target: string | { title: string; season?: number; isMovie?: boolean }) => {
+      void openFolder(target);
+    },
+    [openFolder],
+  );
+
+  const onFocusVerification = useCallback(
+    (source: "catalog" | "download") => {
+      void focusVerificationTab(source);
+    },
+    [focusVerificationTab],
+  );
+
+  const openQueueFromToast = useCallback(() => {
+    setSettingsOpen(false);
+    setQueueOpen(true);
+  }, []);
+
+  const onQueueItems = useCallback(
+    async (payload: Parameters<typeof addEpisodes>[0]) => {
+      // Upgrade #38: keep the user on the page; the toast offers
+      // a one-click "View Queue →" instead of forcing the drawer.
+      return await addEpisodes(payload, { onViewQueue: openQueueFromToast });
+    },
+    [addEpisodes, openQueueFromToast],
+  );
+
+  const onFocusVerificationCatalog = useCallback(() => onFocusVerification("catalog"), [onFocusVerification]);
+  const onFocusVerificationDownload = useCallback(() => onFocusVerification("download"), [onFocusVerification]);
+  const onLaunchBrave = useCallback(() => {
+    void handleLaunchBraveAndRetry();
+  }, [handleLaunchBraveAndRetry]);
+
+  const onLoadMoreSearch = useCallback(() => {
+    void movies.loadMoreSearch();
+  }, [movies.loadMoreSearch]);
+
+  const onLoadMoreMovies = useCallback(() => {
+    void unified.loadMoreMovies();
+  }, [unified.loadMoreMovies]);
+
+  const onSelectUnifiedAnime = useCallback(
+    (session: string) => {
+      if (provider !== "anime") {
+        setProvider("anime");
+        // Unified results use the active provider's query; carry it across so
+        // closing the detail still shows the user's search.
+        if (!animeQuery && movieQuery) setAnimeQuery(movieQuery);
+      }
+      openAnimeDetail(session);
+    },
+    [animeQuery, movieQuery, openAnimeDetail, provider, setAnimeQuery],
+  );
+  const onSelectUnifiedMovie = useCallback(
+    (session: string) => {
+      if (provider !== "movies") {
+        setProvider("movies");
+        if (!movieQuery && animeQuery) setMovieQuery(animeQuery);
+      }
+      openMovieDetail(session);
+    },
+    [animeQuery, movieQuery, openMovieDetail, provider, setMovieQuery],
+  );
+
+  const unifiedResultsNode = useMemo(
+    () =>
+      searchScope === "all" && activeQuery.trim().length > 0 ? (
+        <UnifiedSearchSection
+          query={activeQuery.trim()}
+          animeResults={unified.animeResults}
+          movieResults={unified.movieResults}
+          searching={unified.searching}
+          loadingMore={unified.loadingMore}
+          hasMoreMovies={unified.hasMoreMovies}
+          issue={unified.issue}
+          library={library}
+          onSelectAnime={onSelectUnifiedAnime}
+          onSelectMovie={onSelectUnifiedMovie}
+          onLoadMoreMovies={onLoadMoreMovies}
+          onRefresh={unified.refresh}
+        />
+      ) : undefined,
+    [
+      activeQuery,
+      library,
+      onLoadMoreMovies,
+      onSelectUnifiedAnime,
+      onSelectUnifiedMovie,
+      searchScope,
+      unified.animeResults,
+      unified.hasMoreMovies,
+      unified.issue,
+      unified.loadingMore,
+      unified.movieResults,
+      unified.refresh,
+      unified.searching,
+    ],
+  );
+
+  const animeActiveSeries = anime.activeSeries;
+  const animeWatching = useMemo(
+    () =>
+      Boolean(
+        animeActiveSeries &&
+          watchlist.some(
+            (w) => w.title.toLowerCase() === animeActiveSeries.title.toLowerCase(),
+          ),
+      ),
+    [animeActiveSeries, watchlist],
+  );
+  const onToggleAnimeWatch = useCallback(() => {
+    if (!animeActiveSeries) return;
+    const on = watchlist.some(
+      (w) => w.title.toLowerCase() === animeActiveSeries.title.toLowerCase(),
+    );
+    void queueAction(on ? "watchlist-remove" : "watchlist-add", undefined, {
+      title: animeActiveSeries.title,
+      session: animeActiveSeries.session,
+      quality: preferences.quality,
+      audio: preferences.audio,
+    });
+  }, [animeActiveSeries, preferences.audio, preferences.quality, queueAction, watchlist]);
+
+  const onToggleWatchTitle = useCallback(
+    (title: string, session: string) => {
+      const on = watchlist.some((w) => w.title.toLowerCase() === title.toLowerCase());
+      void queueAction(on ? "watchlist-remove" : "watchlist-add", undefined, {
+        title,
+        session,
+        quality: preferences.quality,
+        audio: preferences.audio,
+      });
+    },
+    [preferences.audio, preferences.quality, queueAction, watchlist],
+  );
+
+  const onQueueDrawerAction = useCallback(
+    (op: Parameters<typeof queueAction>[0], id?: string, extra?: Record<string, unknown>) => {
+      void queueAction(op, id, extra);
+    },
+    [queueAction],
+  );
+  const onRevealFile = useCallback(
+    (id: string) => {
+      void revealFile(id);
+    },
+    [revealFile],
+  );
+  const onOpenFile = useCallback(
+    (id: string) => {
+      void openFile(id);
+    },
+    [openFile],
+  );
+  const onScanLibrary = useCallback(() => {
+    void scanLibrary();
+  }, [scanLibrary]);
+  const onResumeInterrupted = useCallback(() => {
+    void resumeInterrupted();
+  }, [resumeInterrupted]);
+  const onWritePlaylist = useCallback(
+    (folder: string) => {
+      void writePlaylist(folder);
+    },
+    [writePlaylist],
+  );
+  const onCleanupWatched = useCallback(() => {
+    void cleanupWatched();
+  }, [cleanupWatched]);
+  const onWatchlistChange = useCallback(
+    (op: Parameters<typeof queueAction>[0], payload?: Record<string, unknown>) => {
+      void queueAction(op, typeof payload?.id === "string" ? payload.id : undefined, payload);
+    },
+    [queueAction],
+  );
 
   return (
     <>
@@ -525,7 +787,7 @@ export const App: React.FC = () => {
         Skip to content
       </a>
 
-      <FirnSnowLayer />
+      <FirnSnowLayer scrolled={scrolled} detailOpen={inDetailView || queueOpen || settingsOpen} />
 
       <div className="app-root">
         {!online && (
@@ -546,39 +808,20 @@ export const App: React.FC = () => {
           searchScope={searchScope}
           onSearchScopeChange={setSearchScope}
           showDockedSearch={showDockedSearch}
-          scrolled={scrollProgress > 0.08}
+          scrolled={scrolled}
           activeJobsCount={activeJobsCount}
           totalQueueCount={totalQueueCount}
           activePercent={activePercent}
           queueOpen={queueOpen}
           settingsOpen={settingsOpen}
           dockedInputRef={dockedInputRef}
-          onBrandClick={() => {
-            if (isMovies) {
-              movies.closeItem();
-              movies.setQuery("");
-            } else {
-              anime.closeSeries();
-              anime.setQuery("");
-            }
-            detailOpenRef.current = false;
-            syncHash(provider, "replace");
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
-          onToggleQueue={() => {
-            setSettingsOpen(false);
-            setQueueOpen((v) => !v);
-          }}
-          onToggleSettings={() => {
-            setQueueOpen(false);
-            setSettingsOpen((v) => !v);
-          }}
+          onBrandClick={onBrandClick}
+          onToggleQueue={onToggleQueue}
+          onToggleSettings={onToggleSettings}
           theater={snapshot?.theater || null}
           theaterBusy={theaterBusy}
           suggest={handleSuggest}
-          onToggleTheater={(enable) => {
-            void toggleTheaterFromNavbar(enable);
-          }}
+          onToggleTheater={onToggleTheater}
         />
 
         <main className="main-container" id="main-content">
@@ -593,28 +836,12 @@ export const App: React.FC = () => {
                 library={library}
                 busy={busy}
                 freeDiskBytes={snapshot?.freeDiskBytes}
-                onBack={() => closeDetail("movies")}
+                onBack={onBackFromMovies}
                 onRetryLoad={movies.refreshCurrent}
-                onOpenFolder={(folder) => {
-                  void openFolder(folder);
-                }}
-                onFocusVerification={() => {
-                  void focusVerificationTab("catalog");
-                }}
-                onLaunchBrave={() => {
-                  void handleLaunchBraveAndRetry();
-                }}
-                onQueueItems={async (payload) => {
-                  // Upgrade #38: keep the user on the page; the toast offers
-                  // a one-click "View Queue →" instead of forcing the drawer.
-                  const count = await addEpisodes(payload, {
-                    onViewQueue: () => {
-                      setSettingsOpen(false);
-                      setQueueOpen(true);
-                    },
-                  });
-                  return count;
-                }}
+                onOpenFolder={onOpenFolder}
+                onFocusVerification={onFocusVerificationCatalog}
+                onLaunchBrave={onLaunchBrave}
+                onQueueItems={onQueueItems}
               />
             ) : (
               <MoviesBrowseView
@@ -623,7 +850,6 @@ export const App: React.FC = () => {
                 searchScope={searchScope}
                 onSearchScopeChange={setSearchScope}
                 unifiedContent={unifiedResultsNode}
-                scrollProgress={scrollProgress}
                 heroInputRef={heroInputRef}
                 featured={movies.featured}
                 loadingHome={movies.loadingHome}
@@ -633,24 +859,15 @@ export const App: React.FC = () => {
                 searchIssue={movies.searchIssue}
                 hasMoreSearch={movies.hasMoreSearch}
                 loadingMoreSearch={movies.loadingMoreSearch}
-                onLoadMoreSearch={() => {
-                  void movies.loadMoreSearch();
-                }}
+                onLoadMoreSearch={onLoadMoreSearch}
                 library={library}
                 onSelectItem={openMovieDetail}
                 onRefresh={movies.retryHome}
-                onLaunchBrave={() => {
-                  void handleLaunchBraveAndRetry();
-                }}
-                onFocusVerification={() => {
-                  void focusVerificationTab("catalog");
-                }}
+                onLaunchBrave={onLaunchBrave}
+                onFocusVerification={onFocusVerificationCatalog}
                 fetchStatus={fetchBrowserStatus}
                 onResolveUrl={handleResolveUrl}
                 onSuggest={handleSuggest}
-                onPickSuggestion={(term) => {
-                  movies.setQuery(term);
-                }}
               />
             )
           ) : anime.activeSessionSlug ? (
@@ -661,54 +878,14 @@ export const App: React.FC = () => {
               preferences={preferences}
               library={library}
               busy={busy}
-              onBack={() => closeDetail("anime")}
+              onBack={onBackFromAnime}
               onRetryLoad={anime.refreshCurrent}
-              onOpenFolder={(folder) => {
-                void openFolder(folder);
-              }}
-              watching={Boolean(
-                anime.activeSeries &&
-                  (snapshot?.watchlist || []).some(
-                    (w) =>
-                      w.title.toLowerCase() ===
-                      anime.activeSeries!.title.toLowerCase(),
-                  ),
-              )}
-              onToggleWatch={() => {
-                if (!anime.activeSeries) return;
-                const on = (snapshot?.watchlist || []).some(
-                  (w) =>
-                    w.title.toLowerCase() ===
-                    anime.activeSeries!.title.toLowerCase(),
-                );
-                void queueAction(
-                  on ? "watchlist-remove" : "watchlist-add",
-                  undefined,
-                  {
-                    title: anime.activeSeries.title,
-                    session: anime.activeSeries.session,
-                    quality: preferences.quality,
-                    audio: preferences.audio,
-                  },
-                );
-              }}
-              onFocusVerification={() => {
-                void focusVerificationTab("catalog");
-              }}
-              onLaunchBrave={() => {
-                void handleLaunchBraveAndRetry();
-              }}
-              onQueueEpisodes={async (payload) => {
-                // Upgrade #38: toast with "View Queue →" rather than opening
-                // the drawer over the page on every click.
-                const count = await addEpisodes(payload, {
-                  onViewQueue: () => {
-                    setSettingsOpen(false);
-                    setQueueOpen(true);
-                  },
-                });
-                return count;
-              }}
+              onOpenFolder={onOpenFolder}
+              watching={animeWatching}
+              onToggleWatch={onToggleAnimeWatch}
+              onFocusVerification={onFocusVerificationCatalog}
+              onLaunchBrave={onLaunchBrave}
+              onQueueEpisodes={onQueueItems}
             />
           ) : (
             <BrowseView
@@ -717,7 +894,6 @@ export const App: React.FC = () => {
               searchScope={searchScope}
               onSearchScopeChange={setSearchScope}
               unifiedContent={unifiedResultsNode}
-              scrollProgress={scrollProgress}
               heroInputRef={heroInputRef}
               releases={anime.releases}
               page={anime.page}
@@ -731,26 +907,12 @@ export const App: React.FC = () => {
               library={library}
               onSelectSeries={openAnimeDetail}
               onRefresh={anime.retryHome}
-              onLaunchBrave={() => {
-                void handleLaunchBraveAndRetry();
-              }}
-              onFocusVerification={() => {
-                void focusVerificationTab("catalog");
-              }}
+              onLaunchBrave={onLaunchBrave}
+              onFocusVerification={onFocusVerificationCatalog}
               fetchStatus={fetchBrowserStatus}
               onResolveUrl={handleResolveUrl}
-              watchlist={snapshot?.watchlist || []}
-              onToggleWatch={(title, session) => {
-                const on = (snapshot?.watchlist || []).some(
-                  (w) => w.title.toLowerCase() === title.toLowerCase(),
-                );
-                void queueAction(on ? "watchlist-remove" : "watchlist-add", undefined, {
-                  title,
-                  session,
-                  quality: preferences.quality,
-                  audio: preferences.audio,
-                });
-              }}
+              watchlist={watchlist}
+              onToggleWatch={onToggleWatchTitle}
             />
           )}
         </main>
@@ -760,40 +922,18 @@ export const App: React.FC = () => {
         open={queueOpen}
         snapshot={snapshot}
         busy={busy}
-        onClose={() => setQueueOpen(false)}
-        onAction={(op, id, extra) => {
-          void queueAction(op, id, extra);
-        }}
-        onRevealFile={(id) => {
-          void revealFile(id);
-        }}
-        onOpenFile={(id) => {
-          void openFile(id);
-        }}
-        onFocusVerification={() => {
-          void focusVerificationTab("download");
-        }}
-        onLaunchBrave={() => {
-          void handleLaunchBraveAndRetry();
-        }}
-        onScanLibrary={() => {
-          void scanLibrary();
-        }}
-        onResumeInterrupted={() => {
-          void resumeInterrupted();
-        }}
-        onOpenFolder={(target) => {
-          void openFolder(target);
-        }}
-        onWritePlaylist={(folder) => {
-          void writePlaylist(folder);
-        }}
-        onCleanupWatched={() => {
-          void cleanupWatched();
-        }}
-        onWatchlistChange={(op, payload) => {
-          void queueAction(op, typeof payload?.id === "string" ? payload.id : undefined, payload);
-        }}
+        onClose={onToggleQueueClose}
+        onAction={onQueueDrawerAction}
+        onRevealFile={onRevealFile}
+        onOpenFile={onOpenFile}
+        onFocusVerification={onFocusVerificationDownload}
+        onLaunchBrave={onLaunchBrave}
+        onScanLibrary={onScanLibrary}
+        onResumeInterrupted={onResumeInterrupted}
+        onOpenFolder={onOpenFolder}
+        onWritePlaylist={onWritePlaylist}
+        onCleanupWatched={onCleanupWatched}
+        onWatchlistChange={onWatchlistChange}
       />
 
       <SettingsDrawer
@@ -804,15 +944,15 @@ export const App: React.FC = () => {
         ffmpegAvailable={Boolean(snapshot?.ffmpegAvailable)}
         busy={busy}
         theater={snapshot?.theater || null}
-        onToggleTheater={async (enable) => toggleTheater(enable)}
-        onRotatePin={async () => rotateTheaterPin()}
-        onRevokeTheaterSession={async (id) => revokeTheaterSession(id)}
+        onToggleTheater={toggleTheater}
+        onRotatePin={rotateTheaterPin}
+        onRevokeTheaterSession={revokeTheaterSession}
         onPickFolder={pickFolderPath}
-        onClose={() => setSettingsOpen(false)}
+        onClose={onToggleSettingsClose}
         onSave={savePreferences}
       />
 
-      <ShortcutSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <ShortcutSheet open={shortcutsOpen} onClose={onCloseShortcuts} />
 
       {toast && (
         <div

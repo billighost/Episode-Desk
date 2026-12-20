@@ -108,7 +108,7 @@ interface QueueItemRowProps {
   onLaunchBrave: () => void;
 }
 
-export const QueueItemRow: React.FC<QueueItemRowProps> = ({
+const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
   item,
   pendingIndex,
   pendingTotal,
@@ -375,7 +375,7 @@ export const QueueItemRow: React.FC<QueueItemRowProps> = ({
                 }`}
                 style={
                   prog.percent != null
-                    ? { width: `${Math.max(3, prog.percent)}%` }
+                    ? { transform: `scaleX(${Math.max(0.03, Math.min(1, prog.percent / 100))})` }
                     : undefined
                 }
               />
@@ -437,3 +437,5 @@ export const QueueItemRow: React.FC<QueueItemRowProps> = ({
     </li>
   );
 };
+
+export const QueueItemRow = React.memo(QueueItemRowInner);

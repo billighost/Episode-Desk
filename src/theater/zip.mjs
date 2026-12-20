@@ -7,6 +7,7 @@
 // emitted for oversized entries/offsets/archives, or when forceZip64 is set.
 
 import { createReadStream } from "node:fs";
+import { crc32 as nativeCrc32 } from "node:zlib";
 
 const LOCAL_FILE_HEADER_SIG = 0x04034b50;
 const DATA_DESCRIPTOR_SIG = 0x08074b50;
@@ -36,12 +37,28 @@ for (let n = 0; n < 256; n += 1) {
   CRC32_TABLE[n] = c >>> 0;
 }
 
+const HAS_NATIVE_CRC = typeof nativeCrc32 === "function";
+
 function crc32Update(crc, buf) {
   let c = crc;
   for (let i = 0; i < buf.length; i += 1) {
     c = CRC32_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
   }
   return c >>> 0;
+}
+
+// Node 22.2+ ships a native zlib.crc32 that is an order of magnitude faster
+// than the JS table loop — important when zipping multi-GB video folders.
+function crcStart() {
+  return HAS_NATIVE_CRC ? 0 : 0xffffffff;
+}
+
+function crcFeed(crc, buf) {
+  return HAS_NATIVE_CRC ? nativeCrc32(buf, crc) >>> 0 : crc32Update(crc, buf);
+}
+
+function crcFinish(crc) {
+  return HAS_NATIVE_CRC ? crc >>> 0 : (crc ^ 0xffffffff) >>> 0;
 }
 
 function dosDateTime(mtimeMs) {
@@ -440,9 +457,9 @@ export async function streamZip(outStream, entries, options = {}) {
       if (state.error) throw state.error;
       if (state.closed) break;
 
-      const readStream = createReadStream(entry.path);
+      const readStream = createReadStream(entry.path, { highWaterMark: 1024 * 1024 });
       activeRead = readStream;
-      let crc = 0xffffffff;
+      let crc = crcStart();
       let entryBytes = 0n;
       let fileAborted = false;
       let fileError = null;
@@ -456,7 +473,7 @@ export async function streamZip(outStream, entries, options = {}) {
           if (state.error) throw state.error;
 
           const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-          crc = crc32Update(crc, buf);
+          crc = crcFeed(crc, buf);
           const ok = await writeChunk(buf);
           if (!ok) {
             fileAborted = true;
@@ -491,7 +508,7 @@ export async function streamZip(outStream, entries, options = {}) {
         );
       }
 
-      const finalCrc = (crc ^ 0xffffffff) >>> 0;
+      const finalCrc = crcFinish(crc);
       const descriptor = dataDescriptor(finalCrc, size, zip64);
       if (!(await writeChunk(descriptor))) break;
       offset += BigInt(descriptor.length);

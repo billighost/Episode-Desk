@@ -13,31 +13,55 @@ export function resumeKey(entry, rootId = "") {
   return `${entryRoot(entry, rootId)}|${entry.rel}`;
 }
 
-export function readResumeMap() {
+// Parsed maps are cached in memory: tiles call isWatched()/getResumeRecord()
+// per video, and re-parsing localStorage JSON for every tile was the hottest
+// path in large folders. Writes update the cache and storage together.
+let resumeCache = null;
+let watchedCache = null;
+
+function invalidateCaches() {
+  resumeCache = null;
+  watchedCache = null;
+}
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (event) => {
+    if (!event || event.key === RESUME_KEY || event.key === WATCHED_KEY || event.key === null) {
+      invalidateCaches();
+    }
+  });
+}
+
+function readResumeMap() {
+  if (resumeCache) return resumeCache;
   try {
     const raw = JSON.parse(localStorage.getItem(RESUME_KEY) || "{}");
-    return raw && typeof raw === "object" ? raw : {};
+    resumeCache = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch {
-    return {};
+    resumeCache = {};
   }
+  return resumeCache;
 }
 
 function writeResumeMap(map) {
+  resumeCache = map;
   try {
     localStorage.setItem(RESUME_KEY, JSON.stringify(map));
   } catch {}
 }
 
 export function readWatchedMap() {
+  if (watchedCache) return watchedCache;
   try {
     const raw = JSON.parse(localStorage.getItem(WATCHED_KEY) || "{}");
-    return raw && typeof raw === "object" ? raw : {};
+    watchedCache = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch {
-    return {};
+    watchedCache = {};
   }
+  return watchedCache;
 }
 
 function writeWatchedMap(map) {
+  watchedCache = map;
   try {
     localStorage.setItem(WATCHED_KEY, JSON.stringify(map));
   } catch {}

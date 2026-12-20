@@ -156,6 +156,8 @@ export async function streamParallelVideo({
 
   // Open without truncating: a resumed job needs its already-written chunks.
   // Fresh runs start at "w+" and overwrite every byte range anyway.
+  // (No preallocation: a truncated-to-total part would make loadResumeState's
+  // `chunks[idx].end < fileSize` check trust unwritten zero-filled chunks.)
   const fileExists = await stat(partPath).then(() => true).catch(() => false);
   const fh = await open(partPath, fileExists ? "r+" : "w+");
 
@@ -170,11 +172,56 @@ export async function streamParallelVideo({
   let nextChunk = 0;
   let activeWorkers = 0;
 
+  // Network reads are decoupled from disk writes: workers may buffer up to
+  // MAX_PENDING_WRITES/MAX_PENDING_BYTES ahead while a single sequential writer
+  // drains the chain (FileHandle.write must not run concurrently on one handle).
+  const MAX_PENDING_WRITES = 12;
+  const MAX_PENDING_BYTES = 8 * 1024 * 1024;
   let writeChain = Promise.resolve();
+  let writeError = null;
+  let pendingWrites = 0;
+  let pendingBytes = 0;
+  const writeWaiters = [];
+  const hasWriteCapacity = () =>
+    pendingWrites < MAX_PENDING_WRITES && pendingBytes < MAX_PENDING_BYTES;
+  const notifyWriteWaiters = () => {
+    while (writeWaiters.length && hasWriteCapacity()) {
+      const wake = writeWaiters.shift();
+      wake();
+    }
+  };
+  const waitWriteCapacity = async () => {
+    while (!writeError && !hasWriteCapacity()) {
+      await new Promise((resolve) => writeWaiters.push(resolve));
+    }
+    if (writeError) throw writeError;
+  };
+  // Node's FileHandle.write may legally return fewer bytes than requested
+  // (Windows/network filesystems); loop until the whole buffer is on disk.
+  const writeAll = async (buf, position) => {
+    let offset = 0;
+    while (offset < buf.length) {
+      const { bytesWritten } = await fh.write(buf, offset, buf.length - offset, position + offset);
+      if (!bytesWritten) throw Error("Disk write stalled (0 bytes written).");
+      offset += bytesWritten;
+    }
+  };
   const writeAt = (buf, position) => {
-    const run = writeChain.then(() => fh.write(buf, 0, buf.length, position));
+    if (writeError) return Promise.reject(writeError);
+    pendingWrites += 1;
+    pendingBytes += buf.length;
+    const run = writeChain
+      .then(() => writeAll(buf, position))
+      .catch((err) => {
+        if (!writeError) writeError = err;
+        throw err;
+      });
     writeChain = run.catch(() => {});
-    return run;
+    return run.finally(() => {
+      pendingWrites -= 1;
+      pendingBytes -= buf.length;
+      notifyWriteWaiters();
+    });
   };
 
   const jobController = new AbortController();
@@ -316,6 +363,7 @@ export async function streamParallelVideo({
         if (!reader) throw Error("Direct stream returned no body.");
         let pos = start;
         let got = 0;
+        const chunkWrites = [];
         for (;;) {
           jobSignal.throwIfAborted();
           const { value, done: streamDone } = await reader.read();
@@ -327,12 +375,21 @@ export async function streamParallelVideo({
               transient: true,
             });
           }
-          await writeAt(value, pos);
+          // Copy into a standalone buffer: the reader may reuse its view and
+          // the write completes asynchronously while the next read starts.
+          const slice = Buffer.from(value);
+          const writePromise = writeAt(slice, pos).catch((err) => {
+            if (!writeError) writeError = err;
+          });
+          chunkWrites.push(writePromise);
+          await waitWriteCapacity();
           pos += value.length;
           got += value.length;
           chunkReceived[idx] = got;
           emit();
         }
+        await Promise.all(chunkWrites);
+        if (writeError) throw writeError;
         if (got !== expectedLen) {
           throw Object.assign(
             Error(`Chunk ${idx + 1} ended early (${got}/${expectedLen} bytes).`),
@@ -382,7 +439,9 @@ export async function streamParallelVideo({
           done.add(idx);
           completedBytes += len;
           chunkReceived[idx] = len;
-          if (done.size % 4 === 0 || done.size === chunks.length) {
+          if (done.size % 4 === 0) {
+            // Mid-transfer checkpoints only; the final chunk must not kick off
+            // a background write that could recreate the sidecar after success.
             void persistSidecar();
           }
           emit();
@@ -408,6 +467,10 @@ export async function streamParallelVideo({
     await Promise.all(workers);
     if (fatalErr) throw fatalErr;
     if (signal.aborted) signal.throwIfAborted();
+    // Wait for every queued disk write before closing the handle or declaring
+    // the part complete (writes are decoupled from the network reads above).
+    await writeChain;
+    if (writeError) throw writeError;
     if (done.size !== chunks.length || completedBytes !== total) {
       throw Object.assign(
         Error(
@@ -429,8 +492,18 @@ export async function streamParallelVideo({
     };
   } finally {
     signal.removeEventListener("abort", onOuterAbort);
+    // Let any in-flight positional writes settle before closing the handle.
+    await writeChain.catch(() => {});
     await fh.close().catch(() => {});
     if (succeeded) {
+      // Drain any in-flight checkpoint write before deleting the sidecar so a
+      // late write can never resurrect it next to a completed part file.
+      if (sidecarInFlight) await sidecarInFlight.catch(() => {});
+      if (sidecarDirty) {
+        // A checkpoint write was queued just before completion: drop it.
+        sidecarDirty = false;
+        if (sidecarInFlight) await sidecarInFlight.catch(() => {});
+      }
       await unlink(resumeSidecarPath(partPath)).catch(() => {});
     } else {
       // Cancelled or failed mid-transfer: keep the chunk map so a retried job

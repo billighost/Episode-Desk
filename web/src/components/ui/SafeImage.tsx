@@ -6,13 +6,16 @@ import React, { useEffect, useState } from "react";
  * authenticated browser tab when Cloudflare challenges a plain fetch, and
  * caches bytes on disk so posters load instantly (and offline) afterwards.
  */
+const LOCAL_OR_DATA_RE = /^(?:\/(?!\/)|data:|blob:)/i;
+const HTTP_URL_RE = /^https?:\/\//i;
+
 export function proxyImageUrl(rawUrl: string | null | undefined): string | null {
   if (!rawUrl) return null;
   const trimmed = String(rawUrl).trim();
   if (!trimmed) return null;
   // Already local (proxy, data URI, blob) — leave it alone.
-  if (/^(?:\/(?!\/)|data:|blob:)/i.test(trimmed)) return trimmed;
-  if (!/^https?:\/\//i.test(trimmed)) return null;
+  if (LOCAL_OR_DATA_RE.test(trimmed)) return trimmed;
+  if (!HTTP_URL_RE.test(trimmed)) return null;
   return `/api/image?url=${encodeURIComponent(trimmed)}`;
 }
 
@@ -35,7 +38,7 @@ interface SafeImageProps {
  * itself cannot deliver the bytes it retries the direct URL once before giving
  * up, so a CDN that only allows browser Referer headers still renders.
  */
-export const SafeImage: React.FC<SafeImageProps> = ({
+const SafeImageInner: React.FC<SafeImageProps> = ({
   src,
   alt = "",
   className = "",
@@ -45,7 +48,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   imgProps,
 }) => {
   const proxied = proxyImageUrl(src);
-  const direct = src && /^https?:\/\//i.test(src) ? src : null;
+  const direct = src && HTTP_URL_RE.test(src) ? src : null;
   const [attempt, setAttempt] = useState<0 | 1>(0);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -83,3 +86,5 @@ export const SafeImage: React.FC<SafeImageProps> = ({
     />
   );
 };
+
+export const SafeImage = React.memo(SafeImageInner);

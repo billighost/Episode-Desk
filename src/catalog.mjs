@@ -85,8 +85,23 @@ export function createCatalogService({
   const searchCache = new Map(); // q -> { at, data }
   const seriesCache = new Map(); // session -> { at, data, warm }
   const qualityProbeCache = new Map(); // slug -> { at, available }
+  const inflight = new Map(); // dedupe identical concurrent catalog operations
   let activeMirrorSite = site;
   let persistTimer = null;
+
+  function capCache(map, max, ttlMs = 0) {
+    if (map.size <= max) return;
+    const now = Date.now();
+    for (const [k, v] of map) {
+      if (map.size <= max) break;
+      if (ttlMs && v && now - (v.at || 0) > ttlMs) map.delete(k);
+    }
+    while (map.size > max) {
+      const oldest = map.keys().next().value;
+      if (oldest === undefined) break;
+      map.delete(oldest);
+    }
+  }
 
   // Upgrade #13: Warm disk cache load on startup
   if (cacheFile) {
@@ -364,6 +379,7 @@ export function createCatalogService({
         items,
       };
       homeCache.set(p, { at: Date.now(), data: result, warm: false });
+      capCache(homeCache, 24);
       schedulePersistCache();
       return result;
     });
@@ -465,6 +481,7 @@ export function createCatalogService({
 
       const result = { items };
       searchCache.set(key, { at: Date.now(), data: result });
+      capCache(searchCache, 80, 5 * 60_000);
       return result;
     });
   }
@@ -690,6 +707,7 @@ export function createCatalogService({
         data: normalized,
         warm: false,
       });
+      capCache(seriesCache, 64);
       schedulePersistCache();
       return normalized;
     });
@@ -915,6 +933,7 @@ export function createCatalogService({
       const parsed = parseAnimeQualityLabels(labels);
       if (parsed.length) {
         qualityProbeCache.set(clean, { at: Date.now(), available: parsed });
+        capCache(qualityProbeCache, 200, 10 * 60_000);
         return { available: parsed };
       }
       return { available: null };

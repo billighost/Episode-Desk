@@ -19,7 +19,6 @@ interface BrowseViewProps {
   searchScope: SearchScope;
   onSearchScopeChange: (scope: SearchScope) => void;
   unifiedContent?: React.ReactNode;
-  scrollProgress: number;
   heroInputRef: React.RefObject<HTMLInputElement | null>;
   releases: ReleaseItem[];
   page: number;
@@ -42,13 +41,12 @@ interface BrowseViewProps {
   onToggleWatch?: (title: string, session: string) => void;
 }
 
-export const BrowseView: React.FC<BrowseViewProps> = ({
+const BrowseViewInner: React.FC<BrowseViewProps> = ({
   query,
   onQueryChange,
   searchScope,
   onSearchScopeChange,
   unifiedContent,
-  scrollProgress,
   heroInputRef,
   releases,
   page,
@@ -134,7 +132,6 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
       <HeroSearch
         query={query}
         onQueryChange={onQueryChange}
-        scrollProgress={scrollProgress}
         inputRef={heroInputRef}
         searchScope={searchScope}
         currentScopeLabel="Anime"
@@ -319,3 +316,5 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
     </div>
   );
 };
+
+export const BrowseView = React.memo(BrowseViewInner);

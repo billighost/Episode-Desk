@@ -17,8 +17,20 @@ interface SnowGrainParticle {
 const GRAIN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="180" height="180" filter="url(%23g)" opacity="0.55"/></svg>`;
 const GRAIN_URL = `url("data:image/svg+xml;charset=utf-8,${GRAIN_SVG}")`;
 
-export const FirnSnowLayer: React.FC = () => {
+interface FirnSnowLayerProps {
+  /** Pause the ambient canvas while the page is scrolled down. */
+  scrolled?: boolean;
+  /** Pause while a detail page or drawer is covering the grid. */
+  detailOpen?: boolean;
+}
+
+export const FirnSnowLayer: React.FC<FirnSnowLayerProps> = ({
+  scrolled = false,
+  detailOpen = false,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pausedRef = useRef<boolean>(scrolled || detailOpen);
+  const syncRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -32,11 +44,13 @@ export const FirnSnowLayer: React.FC = () => {
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
     let frameId = 0;
-    // Upgrade #9: the animation sleeps while the tab is in the background, so
-    // a backgrounded desk costs no frames at all.
-    let running = document.visibilityState !== "hidden";
+    let running = false;
+    let lastFrameAt = 0;
+    // ~30fps is visually indistinguishable for drifting snow and halves the
+    // main-thread + compositor work compared with a 60fps loop.
+    const FRAME_INTERVAL_MS = 33;
 
-    const particles: SnowGrainParticle[] = Array.from({ length: 64 }, () => ({
+    const particles: SnowGrainParticle[] = Array.from({ length: 40 }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
       vx: 0.9 + Math.random() * 2.1,
@@ -51,8 +65,13 @@ export const FirnSnowLayer: React.FC = () => {
       height = canvas.height = window.innerHeight;
     }
 
-    function tick() {
-      if (!ctx) return;
+    function tick(now: number) {
+      if (!running || !ctx) return;
+      if (now - lastFrameAt < FRAME_INTERVAL_MS) {
+        frameId = window.requestAnimationFrame(tick);
+        return;
+      }
+      lastFrameAt = now;
       ctx.clearRect(0, 0, width, height);
       for (const p of particles) {
         p.x += p.vx;
@@ -74,30 +93,50 @@ export const FirnSnowLayer: React.FC = () => {
 
     function start() {
       if (running) return;
+      if (pausedRef.current || document.visibilityState === "hidden") {
+        canvas!.style.visibility = "hidden";
+        return;
+      }
       running = true;
+      lastFrameAt = 0;
+      canvas!.style.visibility = "";
       frameId = window.requestAnimationFrame(tick);
     }
 
     function stop() {
       running = false;
       window.cancelAnimationFrame(frameId);
+      if (ctx) ctx.clearRect(0, 0, width, height);
+      if (canvas) canvas.style.visibility = "hidden";
+    }
+
+    function sync() {
+      if (pausedRef.current || document.visibilityState === "hidden") stop();
+      else start();
     }
 
     function onVisibility() {
-      if (document.visibilityState === "hidden") stop();
-      else start();
+      sync();
     }
 
     window.addEventListener("resize", onResize, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
-    if (running) frameId = window.requestAnimationFrame(tick);
+    syncRef.current = sync;
+    start();
 
     return () => {
+      syncRef.current = null;
       stop();
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
+
+  // Pause/resume when the parent toggles scrolled/detail state.
+  useEffect(() => {
+    pausedRef.current = scrolled || detailOpen;
+    syncRef.current?.();
+  }, [scrolled, detailOpen]);
 
   return (
     <>

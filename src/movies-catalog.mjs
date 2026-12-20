@@ -59,6 +59,118 @@ function resolveImageUrl(rawUrl, baseOrigin) {
 // page fetched) and "movie" for standalone films.
 const signedByDetail = new Map();
 const SIGNED_TTL_MS = 25 * 60_000;
+function pruneSignedUrls() {
+  const cutoff = Date.now() - SIGNED_TTL_MS;
+  if (signedByDetail.size > 80) {
+    for (const [detailPath, bySeason] of signedByDetail) {
+      for (const [season, byEp] of bySeason) {
+        for (const [ep, entry] of byEp) {
+          if (entry.at < cutoff) byEp.delete(ep);
+        }
+        if (!byEp.size) bySeason.delete(season);
+      }
+      if (!bySeason.size) signedByDetail.delete(detailPath);
+    }
+    while (signedByDetail.size > 120) {
+      const oldest = signedByDetail.keys().next().value;
+      if (oldest === undefined) break;
+      signedByDetail.delete(oldest);
+    }
+  }
+}
+
+// Shared guest-token cache for the direct BFF (module scope so both the
+// catalog service and fetchSignedUrls reuse one token and one in-flight fetch).
+const guestAuth = { token: "", at: 0, key: "", inflight: null, inflightKey: "" };
+const GUEST_AUTH_TTL_MS = 20 * 60_000;
+
+async function getGuestToken(base, siteOrigin, signal, { throwOnHttp = false } = {}) {
+  const key = `${base}|${siteOrigin}`;
+  if (guestAuth.key !== key) {
+    guestAuth.key = key;
+    guestAuth.token = "";
+    guestAuth.at = 0;
+    // Leave the old in-flight task alone; its completion guard below ignores it.
+    guestAuth.inflight = null;
+    guestAuth.inflightKey = "";
+  }
+  if (guestAuth.token && Date.now() - guestAuth.at <= GUEST_AUTH_TTL_MS) {
+    return guestAuth.token;
+  }
+  if (guestAuth.inflight && guestAuth.inflightKey === key) {
+    try {
+      return await guestAuth.inflight;
+    } catch (err) {
+      if (throwOnHttp) throw err;
+      return "";
+    }
+  }
+  // The shared request must not be aborted by any single caller's signal: a
+  // cancelled search would otherwise fail every other caller awaiting it.
+  const task = (async () => {
+    const cc = await fetch(`${base}/wefeed-h5api-bff/country-code`, {
+      headers: { Accept: "application/json", Origin: siteOrigin, Referer: siteOrigin + "/" },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!cc.ok) {
+      await cc.body?.cancel().catch(() => {});
+      throw Object.assign(
+        Error(`Could not reach the catalogue service (HTTP ${cc.status}).`),
+        { code: "CATALOG_OFFLINE" },
+      );
+    }
+    const xUser = cc.headers.get("x-user");
+    let token = "";
+    if (xUser) {
+      try {
+        token = JSON.parse(xUser).token || "";
+      } catch {
+        token = xUser;
+      }
+    }
+    await cc.arrayBuffer().catch(() => {});
+    // Only commit if this task still belongs to the active key (a key switch or
+    // a later refresh may have superseded it while the fetch was in flight).
+    if (guestAuth.key === key && guestAuth.inflightKey === key) {
+      guestAuth.token = token;
+      guestAuth.at = Date.now();
+    }
+    return token;
+  })();
+  guestAuth.inflightKey = key;
+  guestAuth.inflight = task.finally(() => {
+    if (guestAuth.inflightKey === key) {
+      guestAuth.inflight = null;
+      guestAuth.inflightKey = "";
+    }
+  });
+  if (signal?.aborted && throwOnHttp) {
+    // Caller already cancelled: still let the shared fetch finish for others,
+    // but honour this caller's abort for its own error path.
+    signal.throwIfAborted();
+  }
+  try {
+    // Wait on the shared promise, but let this caller's own abort cancel only
+    // its wait (not the shared request).
+    const wait = signal
+      ? Promise.race([
+          guestAuth.inflight,
+          new Promise((_, reject) => {
+            if (signal.aborted) reject(signal.reason || Object.assign(Error("Aborted"), { name: "AbortError" }));
+            else signal.addEventListener("abort", () => reject(signal.reason || Object.assign(Error("Aborted"), { name: "AbortError" })), { once: true });
+          }),
+        ])
+      : guestAuth.inflight;
+    return await wait;
+  } catch (err) {
+    if (signal?.aborted) {
+      if (throwOnHttp) throw err;
+      return "";
+    }
+    if (throwOnHttp) throw err;
+    return "";
+  }
+}
 
 function rememberSignedUrls(detailPath, season, episode, downloads, captions) {
   if (!detailPath) return;
@@ -78,11 +190,14 @@ function rememberSignedUrls(detailPath, season, episode, downloads, captions) {
     }))
     .filter((c) => c.lan && c.url);
   const entry = { at: Date.now(), downloads: cleanDl, captions: cleanCaps };
+  // Refresh LRU position so a frequently updated title is never evicted as
+  // the "oldest" entry.
   let bySeason = signedByDetail.get(detailPath);
+  signedByDetail.delete(detailPath);
   if (!bySeason) {
     bySeason = new Map();
-    signedByDetail.set(detailPath, bySeason);
   }
+  signedByDetail.set(detailPath, bySeason);
   let byEp = bySeason.get(season);
   if (!byEp) {
     byEp = new Map();
@@ -94,6 +209,7 @@ function rememberSignedUrls(detailPath, season, episode, downloads, captions) {
     // keep both: key 0 stays available as fallback
   }
   byEp.set(key, entry);
+  pruneSignedUrls();
 }
 
 export function lookupSignedUrls({
@@ -151,26 +267,7 @@ export async function fetchSignedUrls({
   if (!subjectId && !detailPath) return null;
   const base = globalThis.__episodeDeskApiBase || "https://h5-api.aoneroom.com";
   const siteOrigin = globalThis.__episodeDeskSiteOrigin || "https://videodownloader.site";
-  let token = "";
-  try {
-    const cc = await fetch(`${base}/wefeed-h5api-bff/country-code`, {
-      headers: { Accept: "application/json", Origin: siteOrigin, Referer: siteOrigin + "/" },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(4500)]),
-    });
-    if (cc.ok) {
-      const xUser = cc.headers.get("x-user");
-      if (xUser) {
-        try {
-          token = JSON.parse(xUser).token || "";
-        } catch {
-          token = xUser;
-        }
-      }
-      await cc.arrayBuffer().catch(() => {});
-    } else {
-      await cc.body?.cancel().catch(() => {});
-    }
-  } catch {}
+  const token = await getGuestToken(base, siteOrigin, signal).catch(() => "");
   const headers = {
     Accept: "application/json",
     Origin: siteOrigin,
@@ -330,8 +427,20 @@ export function createMoviesCatalogService({
   const itemCache = new Map();
   const suggestCache = new Map();
   const metaBySession = new Map();
-  let guestAuth = { token: "", at: 0 };
   let persistTimer = null;
+  function capCache(map, max, ttlMs = 0) {
+    if (map.size <= max) return;
+    const now = Date.now();
+    for (const [k, v] of map) {
+      if (map.size <= max) break;
+      if (ttlMs && v && now - (v.at || 0) > ttlMs) map.delete(k);
+    }
+    while (map.size > max) {
+      const oldest = map.keys().next().value;
+      if (oldest === undefined) break;
+      map.delete(oldest);
+    }
+  }
 
   if (cacheFile) {
     try {
@@ -400,36 +509,9 @@ export function createMoviesCatalogService({
   }
 
   async function getDirectBffHeaders(signal) {
-    if (!guestAuth.token || Date.now() - guestAuth.at > 20 * 60_000) {
-      const cc = await fetch(`${defaultApiBase}/wefeed-h5api-bff/country-code`, {
-        headers: {
-          Accept: "application/json",
-          Origin: siteOrigin,
-          Referer: site,
-        },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(4500)]),
-      });
-      if (!cc.ok) {
-        throw Object.assign(
-          Error(`Could not reach the catalogue service (HTTP ${cc.status}).`),
-          { code: "CATALOG_OFFLINE" },
-        );
-      }
-      const xUser = cc.headers.get("x-user");
-      let token = "";
-      if (xUser) {
-        try {
-          token = JSON.parse(xUser).token || "";
-        } catch {
-          token = xUser;
-        }
-      }
-      // Drain the tiny JSON body so the keep-alive socket is returned to the
-      // pool immediately; an unread body can stall the next request for seconds.
-      await cc.arrayBuffer().catch(() => {});
-      guestAuth = { token, at: Date.now() };
-    }
-
+    const token = await getGuestToken(defaultApiBase, siteOrigin, signal, {
+      throwOnHttp: true,
+    });
     const headers = {
       Accept: "application/json",
       Origin: siteOrigin,
@@ -439,8 +521,8 @@ export function createMoviesCatalogService({
         timezone: CLIENT_TIMEZONE,
       }),
     };
-    if (guestAuth.token) {
-      headers.Authorization = `Bearer ${guestAuth.token}`;
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
     }
     return headers;
   }
@@ -527,7 +609,9 @@ export function createMoviesCatalogService({
       })
       .catch(() => "");
     if (tabToken) {
-      guestAuth = { token: tabToken, at: Date.now() };
+      guestAuth.token = tabToken;
+      guestAuth.at = Date.now();
+      guestAuth.key = `${defaultApiBase}|${siteOrigin}`;
     }
 
     return page;
@@ -597,6 +681,7 @@ export function createMoviesCatalogService({
     };
 
     metaBySession.set(session, mapped);
+    capCache(metaBySession, 120);
     return mapped;
   }
 
@@ -962,6 +1047,7 @@ export function createMoviesCatalogService({
           const items = merged.map((row) => mapRawSubjectItem(row, siteOrigin, row.title));
           const result = { page: 1, lastPage: 1, total: items.length, items };
           homeCache.set(p, { at: Date.now(), data: result, warm: false });
+          capCache(homeCache, 24);
           schedulePersistCache();
           return result;
         }
@@ -1050,6 +1136,7 @@ export function createMoviesCatalogService({
         items,
       };
       homeCache.set(p, { at: Date.now(), data: result, warm: false });
+      capCache(homeCache, 24);
       schedulePersistCache();
       return result;
       });
@@ -1113,6 +1200,7 @@ export function createMoviesCatalogService({
               : items.length >= 20 && p * 20 < totalCount;
           const result = { items, page: p, hasMore, totalCount };
           searchCache.set(cacheKey, { at: Date.now(), data: result });
+          capCache(searchCache, 80, 5 * 60_000);
           return result;
         }
       } else {
@@ -1146,6 +1234,7 @@ export function createMoviesCatalogService({
 
       const result = { items, page: p, hasMore, totalCount };
       searchCache.set(cacheKey, { at: Date.now(), data: result });
+          capCache(searchCache, 80, 5 * 60_000);
       return result;
       });
     } catch (err) {
@@ -1183,6 +1272,7 @@ export function createMoviesCatalogService({
           if (items.length > 0) {
             const out = { items: [...new Set(items)] };
             suggestCache.set(key, { at: Date.now(), data: out });
+            capCache(suggestCache, 120, 3 * 60_000);
             return out;
           }
         }
@@ -1195,6 +1285,7 @@ export function createMoviesCatalogService({
       ].slice(0, 6);
       const out = { items: titles };
       suggestCache.set(key, { at: Date.now(), data: out });
+            capCache(suggestCache, 120, 3 * 60_000);
       return out;
     } catch {
       return { items: [] };
@@ -1308,6 +1399,7 @@ export function createMoviesCatalogService({
             knownMeta,
           );
           itemCache.set(cacheKey, { at: Date.now(), data: normalized, warm: false });
+          capCache(itemCache, 48);
           schedulePersistCache();
           return normalized;
         }
@@ -1479,6 +1571,7 @@ export function createMoviesCatalogService({
         knownMeta,
       );
       itemCache.set(cacheKey, { at: Date.now(), data: normalized, warm: false });
+          capCache(itemCache, 48);
       schedulePersistCache();
       return normalized;
       });

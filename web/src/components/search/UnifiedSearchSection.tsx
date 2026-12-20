@@ -21,7 +21,7 @@ interface UnifiedSearchSectionProps {
   onRefresh: () => void;
 }
 
-export const UnifiedSearchSection: React.FC<UnifiedSearchSectionProps> = ({
+const UnifiedSearchSectionInner: React.FC<UnifiedSearchSectionProps> = ({
   query,
   animeResults,
   movieResults,
@@ -170,3 +170,5 @@ export const UnifiedSearchSection: React.FC<UnifiedSearchSectionProps> = ({
     </div>
   );
 };
+
+export const UnifiedSearchSection = React.memo(UnifiedSearchSectionInner);

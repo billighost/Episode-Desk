@@ -542,7 +542,7 @@ const TheaterControl: React.FC<TheaterControlProps> = ({
   );
 };
 
-export const Navbar: React.FC<NavbarProps> = ({
+const NavbarInner: React.FC<NavbarProps> = ({
   provider,
   onProviderChange,
   query,
@@ -686,7 +686,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }`}
                   style={
                     activePercent != null
-                      ? { width: `${Math.max(4, Math.min(100, activePercent))}%` }
+                      ? {
+                          transform: `scaleX(${Math.max(0.04, Math.min(1, activePercent / 100))})`,
+                        }
                       : undefined
                   }
                 />
@@ -722,3 +724,5 @@ export const Navbar: React.FC<NavbarProps> = ({
     </header>
   );
 };
+
+export const Navbar = React.memo(NavbarInner);

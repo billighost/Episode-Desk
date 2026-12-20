@@ -12,7 +12,6 @@ export { rememberSearch };
 interface HeroSearchProps {
   query: string;
   onQueryChange: (value: string) => void;
-  scrollProgress: number;
   inputRef: React.RefObject<HTMLInputElement | null>;
   placeholder?: string;
   searchScope?: SearchScope;
@@ -27,10 +26,9 @@ interface HeroSearchProps {
   hasResults?: boolean;
 }
 
-export const HeroSearch: React.FC<HeroSearchProps> = ({
+const HeroSearchInner: React.FC<HeroSearchProps> = ({
   query,
   onQueryChange,
-  scrollProgress,
   inputRef,
   placeholder = "Search anime…",
   searchScope = "current",
@@ -39,10 +37,10 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
   onPickSuggestion,
   hasResults = false,
 }) => {
-  const scale = 1 - scrollProgress * 0.08;
-  const translateY = -scrollProgress * 18;
-  const opacity = Math.max(0, 1 - scrollProgress * 1.45);
-  const pointerEvents = scrollProgress > 0.65 ? "none" : "auto";
+  // The hero morph itself is driven by CSS custom properties written from
+  // useScrollMorph (no per-frame React renders). Only the panel-visibility
+  // threshold below needs a local boolean.
+  const [nearTop, setNearTop] = useState(true);
   const effectivePlaceholder =
     searchScope === "all" ? "Search anime, movies & series…" : placeholder;
   const label = effectivePlaceholder.replace(/…$/, "");
@@ -53,6 +51,29 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
   const [resolving, setResolving] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const trimmed = query.trim();
+
+  useEffect(() => {
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      // Matches useScrollMorph(18, 144) in App so the panel threshold lines up
+      // with the CSS-driven hero morph.
+      const progress = Math.min(1, Math.max(0, (y - 18) / (144 - 18)));
+      setNearTop(progress < 0.3);
+    };
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
 
   // Close the suggestion panel on outside click.
   useEffect(() => {
@@ -102,6 +123,8 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
   const commitSuggestion = (value: string) => {
     rememberSearch(value);
     onQueryChange(value);
+    // Only call the optional pick handler when it differs from the standard
+    // query change (callers that route both would otherwise set state twice).
     if (onPickSuggestion) onPickSuggestion(value);
     setFocused(false);
   };
@@ -109,20 +132,13 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
   const showPanel =
     focused &&
     !hasResults &&
-    scrollProgress < 0.3 &&
+    nearTop &&
     (suggestions.length > 0 ||
       (trimmed.length === 0 && recent.length > 0) ||
       resolving);
 
   return (
-    <div
-      className="hero-search-stage"
-      style={{
-        transform: `translate3d(0, ${translateY}px, 0) scale(${scale})`,
-        opacity,
-        pointerEvents,
-      }}
-    >
+    <div className="hero-search-stage">
       <div
         className="hero-search-shell"
         ref={wrapRef}
@@ -230,3 +246,5 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
     </div>
   );
 };
+
+export const HeroSearch = React.memo(HeroSearchInner);

@@ -8,7 +8,7 @@ interface MoviePosterCardProps {
   onSelect: (session: string) => void;
 }
 
-export const MoviePosterCard: React.FC<MoviePosterCardProps> = ({
+const MoviePosterCardInner: React.FC<MoviePosterCardProps> = ({
   item,
   savedCount,
   onSelect,
@@ -55,3 +55,5 @@ export const MoviePosterCard: React.FC<MoviePosterCardProps> = ({
     </button>
   );
 };
+
+export const MoviePosterCard = React.memo(MoviePosterCardInner);
