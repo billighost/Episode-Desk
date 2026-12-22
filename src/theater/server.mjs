@@ -1636,13 +1636,19 @@ export async function startTheater({
         const kind = await classifyFile(target.realPath, path.basename(target.realPath));
         if (kind !== "video" && kind !== "image") return send(res, 400, { error: "No thumbnail for this file." });
         const tRaw = Number(url.searchParams.get("t") || 0);
+        // Cancel queued/running ffmpeg work as soon as the browser aborts the
+        // request (e.g. the user navigated to another folder or opened a file).
+        const thumbAbort = new AbortController();
+        res.once("close", () => thumbAbort.abort());
         const thumb = await getThumbnail(target.realPath, kind, {
           cacheDir: thumbCacheDir,
           ffmpegAvailable: Boolean(ffmpegAvailable),
           ffmpegBin,
           tSeconds: Number.isFinite(tRaw) && tRaw > 0 ? tRaw : null,
           statInfo: target.stat,
+          signal: thumbAbort.signal,
         });
+        if (thumbAbort.signal.aborted || res.destroyed) return;
         if (!thumb.ok) return send(res, thumb.status || 404, { error: "No thumbnail available." });
         if (thumb.mode === "raw") {
           const rawHeaders = {

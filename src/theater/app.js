@@ -139,12 +139,13 @@ function readLastFolder() {
 let tileObserver = null;
 
 // Thumbnail downloads share the browser's 6-connection pool per origin with
-// video streaming. Keep at most 4 thumbnails in flight and pause while the
-// player is open.
+// navigation (/api/browse), file info and video streaming. Keep at most 2
+// thumbnails in flight and pause while the player is open so clicking a
+// folder, file or root tab never waits behind a queue of slow ffmpeg thumbs.
 const thumbs = {
   queue: [],
   active: 0,
-  max: 4,
+  max: 2,
   paused: false,
   inflight: new Set(),
   activated: new Set(),
@@ -267,7 +268,7 @@ function observeTile(node) {
 
 /* ---- Folder previews: bounded queue + batched requests so a folder with many
    subfolders does not fire one request per visible tile at once. ---- */
-const previews = { queue: [], queued: new Set(), active: 0, max: 2, controller: null };
+const previews = { queue: [], queued: new Set(), active: 0, max: 1, controller: null };
 
 function requestPreviews(rel) {
   const data = state.data;
@@ -2300,6 +2301,7 @@ function openPlayer(entry, { list } = {}) {
     normalized = [target, ...normalized];
   }
   pauseThumbs();
+  cancelPreviews();
   closeContextMenu();
   $("#app").hidden = true;
   $("#player").hidden = false;

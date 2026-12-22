@@ -372,6 +372,14 @@ async function wakePlayer(page) {
 
 async function closePlayer(page) {
   if (!(await page.locator("#player").isVisible())) return;
+  // For video/audio the title bar fades with the overlay; wake it first.
+  const barInteractive = await page
+    .locator("#player")
+    .evaluate((el) => !el.classList.contains("kind-video") && !el.classList.contains("kind-audio") || el.classList.contains("ui-visible"))
+    .catch(() => true);
+  if (!barInteractive) {
+    await wakePlayer(page);
+  }
   await page.locator("#player-back").click();
   await page.waitForFunction(
     () => {
@@ -1001,6 +1009,7 @@ print("zip-ok")
       { timeout: 5000 },
     );
     await delay(800);
+    await wakePlayer(page);
     await page.locator("#player-back").click();
     await page.waitForFunction(
       () => {
@@ -1138,7 +1147,7 @@ print("zip-ok")
 
     // #ov-list episodes drawer.
     await wakePlayer(page);
-    await page.locator("#ov-list").click();
+    await page.locator("#player-episodes").click();
     await page.locator("#player-drawer").waitFor({ state: "visible", timeout: 3000 });
     assert.equal(await page.locator("#player-drawer .drawer-item").count(), 3, "episodes drawer lists 3 items");
     await page.locator('#player-drawer .drawer-item', { hasText: "E02.mp4" }).click();
@@ -1183,7 +1192,7 @@ print("zip-ok")
     // Escape closes drawer, then menu, then the player.
     await waitVideoReady(page);
     await wakePlayer(page);
-    await page.locator("#ov-list").click();
+    await page.locator("#player-episodes").click();
     await page.locator("#player-drawer").waitFor({ state: "visible", timeout: 3000 });
     await page.keyboard.press("Escape");
     await page.locator("#player-drawer").waitFor({ state: "hidden", timeout: 3000 });
@@ -1275,7 +1284,7 @@ print("zip-ok")
       { timeout: 5000 },
     );
     await wakePlayer(page);
-    await page.locator("#ov-list").click();
+    await page.locator("#player-episodes").click();
     await page.locator("#player-drawer").waitFor({ state: "visible", timeout: 3000 });
     assert.equal(await page.locator("#player-drawer .drawer-item").count(), 3, "playlist drawer lists 3 tracks");
     assert.equal((await page.locator("#drawer-title").innerText()).trim(), "Playlist");

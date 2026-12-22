@@ -714,6 +714,22 @@ try {
     // Reopen and close with the in-player Back button.
     await videoTile.click();
     await page.locator("#player-video").waitFor({ state: "visible", timeout: 5000 });
+    // The title bar fades with the video overlay; wake it before clicking Back.
+    const backHidden = await page
+      .locator("#player")
+      .evaluate((el) => (el.classList.contains("kind-video") || el.classList.contains("kind-audio")) && !el.classList.contains("ui-visible"))
+      .catch(() => false);
+    if (backHidden) {
+      const sbox = await page.locator("#player-stage").boundingBox();
+      if (sbox) {
+        await page.mouse.move(sbox.x + sbox.width * 0.5, sbox.y + sbox.height * 0.5);
+        await page.waitForFunction(
+          () => document.querySelector("#player")?.classList.contains("ui-visible"),
+          null,
+          { timeout: 2000 },
+        );
+      }
+    }
     await page.locator("#player-back").click();
     await page.locator("#app").waitFor({ state: "visible", timeout: 3000 });
     console.log("  [ok] UI: video player opens wired to /api/stream; Back button + browser Back close it");

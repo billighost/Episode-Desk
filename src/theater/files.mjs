@@ -1436,8 +1436,12 @@ export async function folderPreviews(roots, rootId, rel) {
 }
 
 /** Run ffmpeg with a timeout and resolve true on exit code 0. */
-export function runFfmpeg(ffmpegBin, args, timeoutMs = 14000) {
+export function runFfmpeg(ffmpegBin, args, timeoutMs = 14000, signal = null) {
   return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve({ ok: false, stderr: "aborted" });
+      return;
+    }
     let settled = false;
     let stderr = "";
     let child;
@@ -1447,42 +1451,73 @@ export function runFfmpeg(ffmpegBin, args, timeoutMs = 14000) {
       resolve({ ok: false, stderr: "spawn failed" });
       return;
     }
-    const timer = setTimeout(() => {
+    const finish = (result) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      resolve(result);
+    };
+    const onAbort = () => {
       try {
         child.kill("SIGKILL");
       } catch {}
-      resolve({ ok: false, stderr: "timeout" });
+      finish({ ok: false, stderr: "aborted" });
+    };
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {}
+      finish({ ok: false, stderr: "timeout" });
     }, timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
     child.stderr?.on("data", (d) => {
       if (stderr.length < 4000) stderr += d.toString();
     });
     child.on("error", () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ ok: false, stderr });
+      finish({ ok: false, stderr });
     });
     child.on("close", (code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ ok: code === 0, stderr });
+      finish({ ok: code === 0, stderr });
     });
   });
 }
 
 // Bound the number of concurrent ffmpeg processes so a big folder (e.g. a
 // Downloads directory shared via "Everything on this PC") cannot spawn dozens
-// of decoders at once and starve the machine or stall the browser's requests.
-// Leave one core for the HTTP server / UI and allow up to 4 thumbnail slots.
-const FFMPEG_SLOTS = Math.max(2, Math.min(4, (os.cpus()?.length || 2) - 1));
+// of decoders at once and starve the machine or stall the HTTP server. Two
+// slots keep the event loop and the browser's navigation/streaming requests
+// responsive while thumbnails still fill in quickly.
+const FFMPEG_SLOTS = Math.max(1, Math.min(2, (os.cpus()?.length || 2) - 1));
 let ffmpegActive = 0;
 const ffmpegWaiters = [];
-function withFfmpegSlot(task) {
+function abortError() {
+  const err = new Error("aborted");
+  err.name = "AbortError";
+  err.code = "ABORT_ERR";
+  return err;
+}
+function withFfmpegSlot(task, signal = null) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    let started = false;
+    const onAbort = () => {
+      if (started) return; // a running task observes the signal itself
+      const i = ffmpegWaiters.indexOf(run);
+      if (i >= 0) ffmpegWaiters.splice(i, 1);
+      signal?.removeEventListener("abort", onAbort);
+      reject(abortError());
+    };
     const run = () => {
+      started = true;
+      signal?.removeEventListener("abort", onAbort);
+      if (signal?.aborted) {
+        reject(abortError());
+        return;
+      }
       ffmpegActive += 1;
       Promise.resolve()
         .then(task)
@@ -1493,6 +1528,7 @@ function withFfmpegSlot(task) {
           if (next) next();
         });
     };
+    signal?.addEventListener("abort", onAbort, { once: true });
     if (ffmpegActive < FFMPEG_SLOTS) run();
     else ffmpegWaiters.push(run);
   });
@@ -1522,7 +1558,7 @@ const RAW_IMAGE_MAX_BYTES = 300 * 1024;
  * with ffmpeg. Falls back to the original image when ffmpeg cannot process it.
  * Returns { ok:true, mode:"file", path } | { ok:true, mode:"raw", path, mime } | { ok:false }.
  */
-export async function getThumbnail(targetPath, kind, { cacheDir, ffmpegAvailable, ffmpegBin, tSeconds = null, statInfo = null }) {
+export async function getThumbnail(targetPath, kind, { cacheDir, ffmpegAvailable, ffmpegBin, tSeconds = null, statInfo = null, signal = null }) {
   const st = statInfo || (await statSafe(targetPath));
   if (!st || !st.isFile()) return { ok: false, status: 404 };
   const ext = extOf(targetPath);
@@ -1539,6 +1575,7 @@ export async function getThumbnail(targetPath, kind, { cacheDir, ffmpegAvailable
     }
   }
   if (!ffmpegAvailable) return { ok: false, status: 404 };
+  if (signal?.aborted) return { ok: false, status: 499 };
 
   const stamp = Math.round(st.mtimeMs);
   const scrubAt =
@@ -1563,66 +1600,131 @@ export async function getThumbnail(targetPath, kind, { cacheDir, ffmpegAvailable
   }
   const miss = thumbMisses.get(key);
   if (miss && Date.now() - miss < 5 * 60 * 1000) return { ok: false, status: 404 };
-  if (thumbInflight.has(key)) {
-    return await thumbInflight.get(key);
-  }
-  const task = (async () => {
-    try {
-      await ensureDir(cacheDir);
-      const tmp = outPath + "." + process.pid + "." + Math.random().toString(36).slice(2) + ".tmp.jpg";
-      const scale =
-        kind === "video"
-          ? "scale='min(480,iw)':-2"
-          : "scale=w='min(480,iw)':h='min(480,ih)':force_original_aspect_ratio=decrease";
-      const scrubAttempts =
-        kind === "video" && scrubAt > 0
-          ? [["-ss", String(scrubAt), "-i", targetPath, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-y", tmp]]
-          : [];
-      const attempts =
-        kind === "video"
-          ? [
-              ...scrubAttempts,
-              ["-ss", "2", "-i", targetPath, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-y", tmp],
-              ["-ss", "0", "-i", targetPath, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-y", tmp],
-            ]
-          : [["-i", targetPath, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-y", tmp]];
-      let timedOut = false;
-      for (const args of attempts) {
-        const r = await withFfmpegSlot(() =>
-          runFfmpeg(ffmpegBin, ["-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "2", "-an", "-sn", "-dn", ...args], 12000),
-        );
-        if (r.ok && existsSync(tmp)) {
+
+  // Coalesce concurrent requests for the same thumbnail. Each caller registers
+  // with the shared task; if every caller goes away (e.g. the user navigated to
+  // another folder), the in-flight ffmpeg process is killed immediately so it
+  // stops competing with navigation, streaming and other thumbnails.
+  let entry = thumbInflight.get(key);
+  if (!entry) {
+    const controller = new AbortController();
+    const taskSignal = controller.signal;
+    const task = (async () => {
+      try {
+        await ensureDir(cacheDir);
+        const tmp = outPath + "." + process.pid + "." + Math.random().toString(36).slice(2) + ".tmp.jpg";
+        const scale =
+          kind === "video"
+            ? "scale='min(480,iw)':-2"
+            : "scale=w='min(480,iw)':h='min(480,ih)':force_original_aspect_ratio=decrease";
+        const scrubAttempts =
+          kind === "video" && scrubAt > 0
+            ? [
+                // Keyframe-only seek is ~4-5x faster than decoding up to the
+                // exact frame; ideal for a moving hover preview.
+                ["-ss", String(scrubAt), "-skip_frame", "nokey", "-i", targetPath, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-y", tmp],
+                ["-ss", String(scrubAt), "-i", targetPath, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-y", tmp],
+              ]
+            : [];
+        // Tile thumbnails only need a representative frame; skipping non-key
+        // frames makes ffmpeg ~2-4x faster (it never decodes the GOP).
+        const tileAttempts =
+          kind === "video"
+            ? [
+                ["-ss", "2", "-skip_frame", "nokey", "-i", targetPath, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-y", tmp],
+                ["-ss", "0", "-skip_frame", "nokey", "-i", targetPath, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-y", tmp],
+                ["-ss", "0", "-i", targetPath, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-y", tmp],
+              ]
+            : [["-i", targetPath, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-y", tmp]];
+        const attempts = [...scrubAttempts, ...tileAttempts];
+        let timedOut = false;
+        let aborted = false;
+        for (const args of attempts) {
+          if (taskSignal.aborted) {
+            aborted = true;
+            break;
+          }
+          let r;
           try {
-            await rename(tmp, outPath);
-            thumbReady.add(outPath);
-            return { ok: true, mode: "file", path: outPath, cacheKey: key };
-          } catch {
+            r = await withFfmpegSlot(
+              () =>
+                runFfmpeg(
+                  ffmpegBin,
+                  ["-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "2", "-an", "-sn", "-dn", ...args],
+                  12000,
+                  taskSignal,
+                ),
+              taskSignal,
+            );
+          } catch (err) {
+            if (err?.name === "AbortError" || taskSignal.aborted) {
+              aborted = true;
+              break;
+            }
+            r = { ok: false, stderr: "" };
+          }
+          if (taskSignal.aborted) {
+            aborted = true;
             await rm(tmp, { force: true }).catch(() => {});
+            break;
+          }
+          if (r.ok && existsSync(tmp)) {
+            try {
+              await rename(tmp, outPath);
+              thumbReady.add(outPath);
+              return { ok: true, mode: "file", path: outPath, cacheKey: key };
+            } catch {
+              await rm(tmp, { force: true }).catch(() => {});
+            }
+          }
+          if (r.stderr === "timeout") timedOut = true;
+          await rm(tmp, { force: true }).catch(() => {});
+        }
+        if (aborted) return { ok: false, status: 499 };
+        // Never cache a slow-disk timeout for minutes: the file may be fine.
+        if (!timedOut) {
+          thumbMisses.set(key, Date.now());
+          if (thumbMisses.size > 500) {
+            const oldest = thumbMisses.keys().next().value;
+            if (oldest) thumbMisses.delete(oldest);
           }
         }
-        if (r.stderr === "timeout") timedOut = true;
-        await rm(tmp, { force: true }).catch(() => {});
-      }
-      // Never cache a slow-disk timeout for minutes: the file may be fine.
-      if (!timedOut) {
-        thumbMisses.set(key, Date.now());
-        if (thumbMisses.size > 500) {
-          const oldest = thumbMisses.keys().next().value;
-          if (oldest) thumbMisses.delete(oldest);
+        if (kind === "image") {
+          // ffmpeg could not decode this image (e.g. HEIC without codec); let the
+          // browser try the original bytes.
+          return { ok: true, mode: "raw", path: targetPath, mime: mimeOf(targetPath), size: st.size, mtimeMs: st.mtimeMs };
         }
+        return { ok: false, status: 404 };
+      } finally {
+        if (thumbInflight.get(key) === entry) thumbInflight.delete(key);
       }
-      if (kind === "image") {
-        // ffmpeg could not decode this image (e.g. HEIC without codec); let the
-        // browser try the original bytes.
-        return { ok: true, mode: "raw", path: targetPath, mime: mimeOf(targetPath), size: st.size, mtimeMs: st.mtimeMs };
-      }
-      return { ok: false, status: 404 };
-    } finally {
-      thumbInflight.delete(key);
+    })();
+    entry = { promise: task, controller, waiters: 0 };
+    thumbInflight.set(key, entry);
+  }
+  const current = entry;
+  current.waiters += 1;
+  let done = false;
+  const releaseWaiter = (abortedByCaller) => {
+    if (done) return;
+    done = true;
+    current.waiters -= 1;
+    signal?.removeEventListener("abort", onAbort);
+    if (abortedByCaller && current.waiters <= 0) current.controller.abort();
+  };
+  const onAbort = () => releaseWaiter(true);
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    if (signal?.aborted) {
+      releaseWaiter(true);
+      return { ok: false, status: 499 };
     }
-  })();
-  thumbInflight.set(key, task);
-  return await task;
+    const res = await current.promise;
+    if (signal?.aborted) return { ok: false, status: 499 };
+    return res;
+  } finally {
+    releaseWaiter(false);
+  }
 }
 
 /** Convert SRT/VTT text into browser-ready WebVTT. */

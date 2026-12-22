@@ -557,6 +557,14 @@ try {
 
     async function closePlayer() {
       if (!(await page.locator("#player").isVisible())) return;
+      // For video/audio the title bar fades with the overlay; wake it first.
+      const barInteractive = await page
+        .locator("#player")
+        .evaluate((el) => (!el.classList.contains("kind-video") && !el.classList.contains("kind-audio")) || el.classList.contains("ui-visible"))
+        .catch(() => true);
+      if (!barInteractive) {
+        await wakePlayer();
+      }
       await page.locator("#player-back").click();
       await page.waitForFunction(
         () => {
@@ -726,6 +734,7 @@ try {
       null,
       { timeout: 5000 },
     );
+    await wakePlayer();
     await page.locator("#player-episodes").click();
     await page.locator("#player-drawer").waitFor({ state: "visible", timeout: 4000 });
     const drawerNames = (await page.locator("#player-drawer .drawer-item .drawer-name").allInnerTexts()).map((s) =>

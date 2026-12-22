@@ -669,7 +669,10 @@ kbd {
 }
 .continue-shelf-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); }
 .continue-shelf-row {
-  display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px;
+  display: flex; gap: 10px; overflow-x: auto;
+  /* overflow-x: auto also clips vertically, so reserve room inside the scroll
+     box for the hover lift + card shadow. Negative margins keep the layout. */
+  padding: 7px 4px 8px; margin: -7px -4px -4px;
   scrollbar-width: thin;
 }
 .continue-card {

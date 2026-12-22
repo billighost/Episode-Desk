@@ -259,64 +259,86 @@ export function createDeskServer({
     return res.end(bytes);
   }
   async function fetchRemoteImage(targetUrl) {
-    // Try a plain server-side fetch first (fast, no browser); fall back to the
-    // authenticated catalogue tab for Cloudflare-protected images.
+    // Try plain server-side fetches first (fast, no browser); only fall back to
+    // the authenticated catalogue tab when the CDN looks Cloudflare-challenged.
     let fetched = null;
     const targetHost = new URL(targetUrl).hostname.toLowerCase();
     const UA =
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
     // Some CDNs want the site Referer, others reject any hotlink Referer.
-    // Try site Referer first for AnimePahe, then a no-referrer request.
+    // Run both header variants in parallel under one short deadline so dead
+    // hosts fail fast instead of occupying a browser connection for 20s+.
     let siteReferer = new URL(targetUrl).origin + "/";
     if (/animepahe/i.test(targetHost) && typeof catalog.getActiveSite === "function") {
       try {
         siteReferer = catalog.getActiveSite();
       } catch {}
     }
-    const headerVariants = [
-      { Referer: siteReferer },
-      {},
-    ];
-    for (const variant of headerVariants) {
-      if (fetched) break;
-      try {
-        const r = await fetch(targetUrl, {
-          headers: {
-            ...variant,
-            "User-Agent": UA,
-            Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-          },
-          redirect: "follow",
-          signal: AbortSignal.timeout(9000),
-        });
-        if (!r.ok) {
-          await r.body?.cancel().catch(() => {});
-          continue;
-        }
-        const declared = Number(r.headers.get("content-length") || 0);
-        const ct = r.headers.get("content-type") || "";
-        if (declared > IMAGE_MAX_BYTES) {
-          await r.body?.cancel().catch(() => {});
-          continue;
-        }
-        if (/^(?:image\/|application\/octet-stream)/i.test(ct) || !ct) {
-          const bytes = Buffer.from(await r.arrayBuffer());
-          if (bytes.length > 0 && bytes.length <= IMAGE_MAX_BYTES) {
-            const sniffed = sniffImageType(bytes, ct);
-            if (sniffed) fetched = { contentType: sniffed, bytes };
-          }
-        } else {
-          await r.body?.cancel().catch(() => {});
-        }
-      } catch {}
+    const headerVariants = [{ Referer: siteReferer }, {}];
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 2500);
+    let challenged = false;
+    try {
+      await Promise.all(
+        headerVariants.map(async (variant) => {
+          if (ac.signal.aborted) return;
+          try {
+            const r = await fetch(targetUrl, {
+              headers: {
+                ...variant,
+                "User-Agent": UA,
+                Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+              },
+              redirect: "follow",
+              signal: ac.signal,
+            });
+            if (!r.ok) {
+              await r.body?.cancel().catch(() => {});
+              // 403/429/503 are the usual Cloudflare challenge signals; a
+              // plain 404/410 means the image itself is gone.
+              if (r.status === 403 || r.status === 429 || r.status === 503) challenged = true;
+              return;
+            }
+            const declared = Number(r.headers.get("content-length") || 0);
+            const ct = r.headers.get("content-type") || "";
+            if (declared > IMAGE_MAX_BYTES) {
+              await r.body?.cancel().catch(() => {});
+              return;
+            }
+            if (/^text\/html/i.test(ct)) {
+              await r.body?.cancel().catch(() => {});
+              challenged = true;
+              return;
+            }
+            if (/^(?:image\/|application\/octet-stream)/i.test(ct) || !ct) {
+              const bytes = Buffer.from(await r.arrayBuffer());
+              if (bytes.length > 0 && bytes.length <= IMAGE_MAX_BYTES) {
+                const sniffed = sniffImageType(bytes, ct);
+                if (sniffed) {
+                  fetched = { contentType: sniffed, bytes };
+                  ac.abort();
+                }
+              }
+            } else {
+              await r.body?.cancel().catch(() => {});
+            }
+          } catch {}
+        }),
+      );
+    } finally {
+      clearTimeout(timer);
     }
-    if (!fetched && typeof catalog.fetchImageThroughTab === "function") {
+    if (!fetched && challenged && typeof catalog.fetchImageThroughTab === "function") {
       // AnimePahe images sit behind Cloudflare; the authenticated catalogue tab
-      // has the cf_clearance cookie, so fetch through it when direct fetch fails.
-      fetched = await catalog.fetchImageThroughTab(targetUrl).catch(() => null);
+      // has the cf_clearance cookie, so fetch through it when challenged.
+      fetched = await catalog
+        .fetchImageThroughTab(targetUrl, { signal: AbortSignal.timeout(3500) })
+        .catch(() => null);
     }
-    if (!fetched && typeof moviesCatalog.fetchImageThroughTab === "function") {
-      fetched = await moviesCatalog.fetchImageThroughTab(targetUrl).catch(() => null);
+    if (!fetched && challenged && typeof moviesCatalog.fetchImageThroughTab === "function") {
+      fetched = await moviesCatalog
+        .fetchImageThroughTab(targetUrl, { signal: AbortSignal.timeout(3500) })
+        .catch(() => null);
     }
     if (!fetched?.bytes?.length || fetched.bytes.length > IMAGE_MAX_BYTES) return null;
     const contentType = sniffImageType(fetched.bytes, fetched.contentType);
@@ -332,7 +354,7 @@ export function createDeskServer({
       return sendImage(res, mem.contentType, mem.bytes);
     }
     const miss = imageMissCache.get(key);
-    if (miss && Date.now() - miss.at < 60_000) {
+    if (miss && Date.now() - miss.at < 5 * 60_000) {
       return json(404, { error: "Image unavailable." });
     }
     if (imageCacheDir) {

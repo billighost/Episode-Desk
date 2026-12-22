@@ -166,7 +166,10 @@ export function createPlayer(ctx) {
   const btnQuality = $("#ov-quality");
   const btnPip = $("#ov-pip");
   const btnFullscreen = $("#ov-fullscreen");
-  const btnList = $("#ov-list");
+  const lockBtn = $("#ov-lock");
+  const lockIcoLocked = lockBtn ? $(".ov-lock-ico.is-locked", lockBtn) : null;
+  const lockIcoUnlocked = lockBtn ? $(".ov-lock-ico.is-unlocked", lockBtn) : null;
+  const playerBar = $("#player-bar");
   const menuEl = $("#ov-menu");
   const drawer = $("#player-drawer");
   const drawerTitle = $("#drawer-title");
@@ -240,6 +243,8 @@ export function createPlayer(ctx) {
     metaHandler: null,
     seekTimer: 0,
     overlayTimer: 0,
+    locked: false,
+    stageWasVisible: false,
     hintTimer: 0,
     resumeSavedAt: 0,
     menuOpen: null,
@@ -363,6 +368,13 @@ export function createPlayer(ctx) {
   function updateSub() {
     const entry = currentEntry();
     if (!entry) return;
+    // Videos keep a clean title bar: no codec/resolution/position line.
+    if (P.kind === "video") {
+      subEl.textContent = "";
+      subEl.hidden = true;
+      return;
+    }
+    subEl.hidden = false;
     const parts = [];
     if (P.kind === "image") {
       if (P.imageNatural.w && P.imageNatural.h) parts.push(`${P.imageNatural.w}×${P.imageNatural.h}`);
@@ -430,6 +442,7 @@ export function createPlayer(ctx) {
       P.scrubLoader.onload = null;
       P.scrubLoader.onerror = null;
     }
+    resetScrubNative();
     P.cueKey = "";
     P.overlayWakeAt = 0;
     P.uiPausedSig = null;
@@ -485,6 +498,9 @@ export function createPlayer(ctx) {
     musicStage.hidden = true;
     ui.hidden = true;
     ui.classList.remove("is-visible");
+    playerEl.classList.remove("ui-visible");
+    P.locked = false;
+    updateLockUi();
     cueOverlay.hidden = true;
     cueOverlay.replaceChildren();
     showHint("", 0);
@@ -716,22 +732,79 @@ export function createPlayer(ctx) {
   }
 
   /* ---------------- overlay visibility ---------------- */
-  function scheduleOverlayHide() {
-    clearTimeout(P.overlayTimer);
-    if (P.cleaning || !canSeek() || P.menuOpen || P.drawerOpen || P.scrubbing) return;
-    P.overlayTimer = setTimeout(() => {
-      const media = currentMedia();
-      if (media && !media.paused && !P.menuOpen && !P.drawerOpen && !P.scrubbing) {
-        ui.classList.remove("is-visible");
-        playerEl.classList.remove("ui-visible");
-      }
-    }, 3400);
+  const OVERLAY_HIDE_MS = 3000;
+
+  function overlayVisible() {
+    return ui.classList.contains("is-visible");
   }
 
-  function wakeOverlay() {
+  function pointerOverControls() {
+    // While the pointer rests on any overlay control (top bar, lock, center
+    // button, seek bar, transport row, menus, drawer) the overlay stays up.
+    if (P.menuOpen !== null || P.drawerOpen) return true;
+    if (P.volDragging || P.scrubbing) return true;
+    const hovered = playerEl.querySelectorAll(":hover");
+    for (const node of hovered) {
+      if (
+        node.matches?.(
+          "#player-bar, #ov-lock, #ov-seek, .ov-row, .ov-bottom, .ov-center, #ov-menu, #player-drawer",
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function focusInControls() {
+    const active = document.activeElement;
+    if (!active || active === document.body || active === stage || active === video) return false;
+    // Only keyboard focus (:focus-visible) holds the overlay open; a mouse
+    // click leaves focus on the clicked button, which must not pin the overlay.
+    try {
+      if (!active.matches(":focus-visible")) return false;
+    } catch {
+      return false;
+    }
+    return Boolean(active.closest?.("#player-ui, #ov-menu, #player-drawer, #player-bar, #ov-lock"));
+  }
+
+  function hideOverlayNow() {
     if (!canSeek()) return;
+    clearTimeout(P.overlayTimer);
+    P.overlayTimer = 0;
+    if (P.locked) return;
+    if (P.menuOpen !== null) closeMenu();
+    clearTimeout(P.overlayTimer);
+    P.overlayTimer = 0;
+    ui.classList.remove("is-visible");
+    playerEl.classList.remove("ui-visible");
+    hideTip();
+  }
+
+  function scheduleOverlayHide(delay = OVERLAY_HIDE_MS) {
+    clearTimeout(P.overlayTimer);
+    if (P.cleaning || !canSeek() || P.locked || P.menuOpen || P.drawerOpen || P.scrubbing || P.volDragging) return;
+    P.overlayTimer = setTimeout(() => {
+      P.overlayTimer = 0;
+      if (P.cleaning || !canSeek() || P.locked || P.menuOpen || P.drawerOpen || P.scrubbing || P.volDragging) return;
+      if (P.subPickerOpen) return;
+      if (pointerOverControls() || focusInControls()) {
+        scheduleOverlayHide(OVERLAY_HIDE_MS);
+        return;
+      }
+      ui.classList.remove("is-visible");
+      playerEl.classList.remove("ui-visible");
+      hideTip();
+    }, delay);
+  }
+
+  function wakeOverlay({ force = false } = {}) {
+    if (!canSeek() || P.cleaning) return;
+    if (P.locked && !force) return;
+    if (P.subPickerOpen) return;
     const now = Date.now();
-    const visible = ui.classList.contains("is-visible");
+    const visible = overlayVisible();
     if (!visible) {
       ui.classList.add("is-visible");
       playerEl.classList.add("ui-visible");
@@ -741,10 +814,46 @@ export function createPlayer(ctx) {
     }
     // Pointer moves fire at 60-120 Hz; only reset the auto-hide timer a few
     // times per second instead of on every move.
-    if (now - P.overlayWakeAt > 700) {
+    if (now - P.overlayWakeAt > 500) {
       P.overlayWakeAt = now;
       scheduleOverlayHide();
     }
+  }
+
+  function updateLockUi() {
+    if (!lockBtn) return;
+    lockBtn.classList.toggle("is-locked", P.locked);
+    lockBtn.setAttribute("aria-pressed", String(P.locked));
+    lockBtn.setAttribute("aria-label", P.locked ? "Unlock controls" : "Lock controls");
+    lockBtn.title = P.locked ? "Unlock controls" : "Lock controls";
+    if (lockIcoLocked) lockIcoLocked.hidden = !P.locked;
+    if (lockIcoUnlocked) lockIcoUnlocked.hidden = P.locked;
+  }
+
+  function setLocked(locked) {
+    P.locked = Boolean(locked);
+    updateLockUi();
+    if (P.locked) {
+      hideTip();
+      closeMenu();
+      if (P.drawerOpen) closeDrawer();
+      clearTimeout(P.overlayTimer);
+      P.overlayTimer = 0;
+      ui.classList.remove("is-visible");
+      playerEl.classList.remove("ui-visible");
+      // If focus sits on a now-hidden control, move it out so keyboard focus
+      // doesn't keep the overlay reachable.
+      const active = document.activeElement;
+      if (active && active !== lockBtn && active.closest?.("#player-ui, #player-bar")) active.blur();
+      showHint("Controls locked", 1400);
+    } else {
+      wakeOverlay({ force: true });
+      showHint("Controls unlocked", 1400);
+    }
+  }
+
+  function toggleLock() {
+    setLocked(!P.locked);
   }
 
   /* ---------------- seek bar ---------------- */
@@ -863,7 +972,6 @@ export function createPlayer(ctx) {
     btnSpeed.hidden = false;
     btnPip.hidden = P.kind !== "video" || !document.pictureInPictureEnabled;
     btnFullscreen.hidden = false;
-    btnList.hidden = false;
     btnShuffle.classList.toggle("is-active", P.shuffle);
     btnShuffle.setAttribute("aria-pressed", String(P.shuffle));
     btnRepeat.classList.toggle("is-active", P.repeat !== "off");
@@ -961,6 +1069,250 @@ export function createPlayer(ctx) {
     curEl.textContent = fmtClock(time);
   }
 
+  /* ---------------- scrub frame preview ----------------
+     Native direct-play videos get an instant preview from a hidden secondary
+     <video> that seeks the same byte-range stream and paints the frame to a
+     tiny canvas (no ffmpeg round-trip, ~100-250 ms). Converted/remuxed
+     streams fall back to the server-generated /api/thumb frame. */
+  const scrubNative = {
+    video: null,
+    url: "",
+    canvas: null,
+    ctx: null,
+    ready: false,
+    seeking: false,
+    want: null,
+    applied: -1,
+    failed: false,
+    idleTimer: 0,
+    cache: new Map(),
+  };
+  const SCRUB_CACHE_MAX = 48;
+  const SCRUB_IDLE_UNLOAD_MS = 30000;
+
+  function scrubNativeAllowed(entry = currentEntry()) {
+    if (!entry || P.kind !== "video" || P.converted || wantsConvert(entry)) return false;
+    return !scrubNative.failed;
+  }
+
+  function teardownScrubVideo() {
+    const s = scrubNative;
+    clearTimeout(s.idleTimer);
+    s.idleTimer = 0;
+    const v = s.video;
+    if (v) {
+      v.removeEventListener("loadedmetadata", onScrubMeta);
+      v.removeEventListener("seeked", onScrubSeeked);
+      v.removeEventListener("error", onScrubError);
+      try {
+        v.pause();
+        v.removeAttribute("src");
+        v.load();
+      } catch {}
+      v.remove();
+    }
+    s.video = null;
+    s.url = "";
+    s.ready = false;
+    s.seeking = false;
+    s.want = null;
+    s.applied = -1;
+  }
+
+  function resetScrubNative() {
+    teardownScrubVideo();
+    scrubNative.failed = false;
+    scrubNative.cache.clear();
+  }
+
+  function ensureScrubVideo(entry) {
+    const s = scrubNative;
+    const url = streamUrl(entry, { convert: false, start: 0, audioIndex: 0, quality: "normal" });
+    if (s.video && s.url === url) return s.video;
+    teardownScrubVideo();
+    const v = document.createElement("video");
+    v.className = "scrub-video";
+    v.muted = true;
+    v.defaultMuted = true;
+    v.playsInline = true;
+    v.preload = "metadata";
+    v.setAttribute("aria-hidden", "true");
+    v.tabIndex = -1;
+    v.disablePictureInPicture = true;
+    // Kept in the DOM (offscreen) so the browser decodes frames on seek.
+    v.style.cssText =
+      "position:fixed;left:-4px;top:-4px;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1;";
+    v.addEventListener("loadedmetadata", onScrubMeta);
+    v.addEventListener("seeked", onScrubSeeked);
+    v.addEventListener("error", onScrubError);
+    s.video = v;
+    s.url = url;
+    s.ready = false;
+    s.seeking = false;
+    s.want = null;
+    s.applied = -1;
+    playerEl.appendChild(v);
+    v.src = url;
+    v.load();
+    return v;
+  }
+
+  function onScrubMeta() {
+    const s = scrubNative;
+    s.ready = true;
+    if (s.want != null) {
+      const t = s.want;
+      s.want = null;
+      startScrubSeek(t);
+    }
+  }
+
+  function onScrubError() {
+    const s = scrubNative;
+    s.failed = true;
+    const t = s.want != null ? s.want : s.applied;
+    teardownScrubVideo();
+    // Fall back to the server-generated frame for the current pointer time.
+    if (t != null && t >= 0 && P.kind === "video" && !P.cleaning && tipEl && !tipEl.hidden) {
+      P.scrubSeq += 1;
+      requestServerScrubFrame(currentEntry(), t, P.scrubSeq);
+    }
+  }
+
+  function onScrubSeeked() {
+    const s = scrubNative;
+    s.seeking = false;
+    // A newer time arrived while this seek was in flight: paint the frame we
+    // just reached (it's at most one seek behind, so the tip never blanks),
+    // then immediately chase the latest pointer position.
+    if (s.applied >= 0) captureScrubFrame(s.applied);
+    if (s.want != null) {
+      const t = s.want;
+      s.want = null;
+      startScrubSeek(t);
+    }
+  }
+
+  function startScrubSeek(time) {
+    const s = scrubNative;
+    const v = s.video;
+    if (!v || s.failed) return;
+    const max = Number.isFinite(v.duration) && v.duration > 0 ? v.duration - 0.05 : time;
+    const target = clamp(time, 0, Math.max(0, max));
+    if (!s.ready || s.seeking) {
+      s.want = target;
+      return;
+    }
+    if (Math.abs(s.applied - target) < 0.2) return;
+    s.applied = target;
+    s.seeking = true;
+    try {
+      v.currentTime = target;
+    } catch {
+      s.seeking = false;
+    }
+  }
+
+  function captureScrubFrame(time) {
+    const s = scrubNative;
+    const v = s.video;
+    if (!v || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return;
+    const key = Math.round(time * 2) / 2;
+    let url = s.cache.get(key);
+    if (url) {
+      s.cache.delete(key);
+      s.cache.set(key, url);
+    } else {
+      if (!s.canvas) {
+        s.canvas = document.createElement("canvas");
+        s.ctx = s.canvas.getContext("2d", { alpha: false });
+      }
+      const w = 320;
+      const h = Math.max(2, Math.round((w * v.videoHeight) / v.videoWidth / 2) * 2);
+      if (s.canvas.width !== w || s.canvas.height !== h) {
+        s.canvas.width = w;
+        s.canvas.height = h;
+      }
+      try {
+        s.ctx.drawImage(v, 0, 0, w, h);
+        url = s.canvas.toDataURL("image/jpeg", 0.8);
+      } catch {
+        s.failed = true;
+        teardownScrubVideo();
+        return;
+      }
+      s.cache.set(key, url);
+      if (s.cache.size > SCRUB_CACHE_MAX) {
+        const oldest = s.cache.keys().next().value;
+        if (oldest !== undefined) s.cache.delete(oldest);
+      }
+    }
+    showTipFrame(url, `native:${key}`);
+  }
+
+  function showTipFrame(url, token) {
+    if (P.cleaning || P.kind !== "video" || tipEl.hidden) return;
+    P.scrubShown = token;
+    if (tipImg.getAttribute("src") !== url) tipImg.src = url;
+    tipImg.hidden = false;
+  }
+
+  function requestNativeScrubFrame(entry, t, seq) {
+    const s = scrubNative;
+    const key = Math.round(t * 2) / 2;
+    const cached = s.cache.get(key);
+    if (cached) {
+      s.cache.delete(key);
+      s.cache.set(key, cached);
+      if (seq === P.scrubSeq) showTipFrame(cached, `native:${key}`);
+      return;
+    }
+    if (s.failed) {
+      requestServerScrubFrame(entry, t, seq);
+      return;
+    }
+    ensureScrubVideo(entry);
+    if (s.failed) {
+      requestServerScrubFrame(entry, t, seq);
+      return;
+    }
+    clearTimeout(s.idleTimer);
+    s.idleTimer = setTimeout(() => {
+      s.idleTimer = 0;
+      if (!P.scrubbing) teardownScrubVideo();
+    }, SCRUB_IDLE_UNLOAD_MS);
+    startScrubSeek(t);
+  }
+
+  function requestServerScrubFrame(entry, t, seq, precomputedUrl = "") {
+    if (!entry) return;
+    const url = precomputedUrl || apiUrl("thumb", { root: rootOf(entry), rel: entry.rel, t });
+    if (P.scrubShown === url || P.scrubPendingUrl === url) return;
+    if (P.scrubTimerUrl === url && P.scrubTimer) return;
+    P.scrubTimerUrl = url;
+    clearTimeout(P.scrubTimer);
+    P.scrubTimer = setTimeout(() => {
+      P.scrubTimer = 0;
+      if (seq !== P.scrubSeq || P.kind !== "video") return;
+      // Reuse one off-screen loader image so the browser cancels the
+      // superseded request instead of piling up Image objects/connections.
+      if (!P.scrubLoader) P.scrubLoader = new Image();
+      const loader = P.scrubLoader;
+      P.scrubPendingUrl = url;
+      loader.onload = () => {
+        if (seq !== P.scrubSeq) return;
+        P.scrubPendingUrl = "";
+        showTipFrame(url, url);
+      };
+      loader.onerror = () => {
+        if (seq !== P.scrubSeq) return;
+        P.scrubPendingUrl = "";
+        tipImg.hidden = true;
+      };
+      loader.src = url;
+    }, 80);
+  }
+
   function hideTip() {
     P.scrubSeq += 1;
     P.scrubTimerUrl = "";
@@ -969,6 +1321,15 @@ export function createPlayer(ctx) {
     tipEl.hidden = true;
     if (P.scrubShown) {
       P.scrubShown = null;
+    }
+    // Keep the secondary scrub video warm for a bit: repeated hovers over the
+    // seek bar are then instant. It is unloaded by its idle timer or cleanup().
+    const s = scrubNative;
+    if (s.video && !P.scrubbing && !s.idleTimer) {
+      s.idleTimer = setTimeout(() => {
+        s.idleTimer = 0;
+        if (!P.scrubbing) teardownScrubVideo();
+      }, SCRUB_IDLE_UNLOAD_MS);
     }
   }
 
@@ -984,35 +1345,24 @@ export function createPlayer(ctx) {
   function scheduleScrubFrame(entry, time) {
     if (!entry) return;
     const t = Math.max(0.5, Math.round(time * 2) / 2);
+    if (scrubNativeAllowed(entry)) {
+      P.scrubSeq += 1;
+      const seq = P.scrubSeq;
+      clearTimeout(P.scrubTimer);
+      P.scrubTimer = 0;
+      P.scrubTimerUrl = "";
+      requestNativeScrubFrame(entry, t, seq);
+      return;
+    }
+    // Converted / remuxed streams have no direct byte-range URL to seek in a
+    // secondary <video>; release any warm scrub decoder and use the server.
+    teardownScrubVideo();
     const url = apiUrl("thumb", { root: rootOf(entry), rel: entry.rel, t });
     if (P.scrubShown === url || P.scrubPendingUrl === url) return;
     if (P.scrubTimerUrl === url && P.scrubTimer) return;
-    P.scrubTimerUrl = url;
     P.scrubSeq += 1;
     const seq = P.scrubSeq;
-    clearTimeout(P.scrubTimer);
-    P.scrubTimer = setTimeout(() => {
-      P.scrubTimer = 0;
-      if (seq !== P.scrubSeq) return;
-      // Reuse one off-screen loader image so the browser cancels the
-      // superseded request instead of piling up Image objects/connections.
-      if (!P.scrubLoader) P.scrubLoader = new Image();
-      const loader = P.scrubLoader;
-      P.scrubPendingUrl = url;
-      loader.onload = () => {
-        if (seq !== P.scrubSeq) return;
-        P.scrubPendingUrl = "";
-        tipImg.src = url;
-        tipImg.hidden = false;
-        P.scrubShown = url;
-      };
-      loader.onerror = () => {
-        if (seq !== P.scrubSeq) return;
-        P.scrubPendingUrl = "";
-        tipImg.hidden = true;
-      };
-      loader.src = url;
-    }, 130);
+    requestServerScrubFrame(entry, t, seq, url);
   }
 
   function onSeekMove(e) {
@@ -1250,12 +1600,18 @@ export function createPlayer(ctx) {
     loadEntry(entry);
   }
 
+  function applyKindClass() {
+    playerEl.classList.remove("kind-video", "kind-audio", "kind-image", "kind-pdf");
+    if (P.kind) playerEl.classList.add(`kind-${P.kind}`);
+  }
+
   function loadEntry(entry, startSeconds = null) {
     const nextKind = mediaType(entry);
     const keepSlideshow =
       P.slideshowStep && P.kind === "image" && nextKind === "image" && P.list.length > 1;
     cleanup();
     P.kind = nextKind;
+    applyKindClass();
     P.index = Math.max(0, P.list.findIndex((e) => e.rel === entry.rel && rootOf(e) === rootOf(entry)));
     P.info = null;
     P.forceConvert = false;
@@ -1716,6 +2072,7 @@ export function createPlayer(ctx) {
       P.menuOpen = null;
       menuEl.hidden = true;
       menuEl.replaceChildren();
+      if (!P.cleaning && canSeek()) scheduleOverlayHide();
     }
   }
 
@@ -2101,6 +2458,7 @@ export function createPlayer(ctx) {
         prev.focus({ preventScroll: true });
       } catch {}
     }
+    if (!silent && canSeek()) scheduleOverlayHide();
   }
 
   async function loadSubtitleCatalog(entry) {
@@ -2405,11 +2763,10 @@ export function createPlayer(ctx) {
     updatePlayIcons();
     if (!canSeek()) return;
     const media = currentMedia();
-    if (media && media.paused) {
-      wakeOverlay();
-    } else {
-      scheduleOverlayHide();
-    }
+    if (media && media.paused) wakeOverlay();
+    // Hide after inactivity whether playing or paused; the hide check keeps
+    // the overlay up while the pointer/focus rests on the controls.
+    scheduleOverlayHide();
   }
 
   function onVideoEnded() {
@@ -2568,6 +2925,12 @@ export function createPlayer(ctx) {
     }
 
     if (key === "Escape" || key === "Backspace" || key === "BrowserBack") {
+      if (P.locked) {
+        // While controls are locked, Back/Escape unlocks instead of leaving.
+        e.preventDefault();
+        setLocked(false);
+        return true;
+      }
       if (P.menuOpen !== null) {
         e.preventDefault();
         closeMenu();
@@ -2785,6 +3148,7 @@ export function createPlayer(ctx) {
     cleanup();
     P.cleaning = false;
     P.kind = null;
+    applyKindClass();
     P.list = [];
     P.index = -1;
     P.info = null;
@@ -2974,7 +3338,11 @@ export function createPlayer(ctx) {
     btnQuality.addEventListener("click", () => openMenu("quality"));
     btnPip.addEventListener("click", togglePip);
     btnFullscreen.addEventListener("click", toggleFullscreen);
-    btnList.addEventListener("click", toggleDrawer);
+    lockBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleLock();
+    });
+    lockBtn?.addEventListener("pointerdown", (e) => e.stopPropagation());
     document.addEventListener("fullscreenchange", updateFullscreenButton);
     document.addEventListener("webkitfullscreenchange", updateFullscreenButton);
 
@@ -3077,27 +3445,31 @@ export function createPlayer(ctx) {
       }
     });
 
-    // Tap the stage: show controls; tapping the picture while controls are up
-    // toggles playback (classic TV/phone behavior).
-    let lastPointerType = "mouse";
+    // Tap the stage: show controls when hidden; when controls are up, tapping
+    // the picture hides them again without pausing (only the center / play
+    // buttons toggle playback). Tapping the locked screen only shows a hint.
     stage.addEventListener("pointerdown", (e) => {
-      if (e.target.closest("#player-ui, #ov-menu, #player-drawer, #player-pdf-viewer")) return;
-      lastPointerType = e.pointerType || "mouse";
+      if (e.target.closest("#player-ui, #ov-menu, #player-drawer, #player-pdf-viewer, #player-bar, #ov-lock")) return;
+      // Remember whether the overlay was already up before this press wakes it.
+      P.stageWasVisible = overlayVisible();
     });
     stage.addEventListener("click", (e) => {
       if (P.kind !== "video" && P.kind !== "audio") return;
-      if (e.target.closest("#player-ui, #ov-menu, #player-drawer")) return;
+      if (e.target.closest("#player-ui, #ov-menu, #player-drawer, #player-bar, #ov-lock")) return;
       if (P.menuOpen !== null) {
         closeMenu();
         return;
       }
-      const visible = ui.classList.contains("is-visible");
-      if (!visible) wakeOverlay();
-      else if (lastPointerType !== "mouse" || e.detail === 1) {
-        // On touch, taps on the picture toggle play/pause; on desktop a
-        // single click on the picture does the same once controls are up.
-        togglePlay();
+      if (P.locked) {
+        showHint("Controls locked · tap the lock to unlock", 1600);
+        return;
       }
+      if (!P.stageWasVisible) {
+        // First tap on a clean picture: just bring the controls back.
+        wakeOverlay();
+        return;
+      }
+      hideOverlayNow();
     });
     stage.addEventListener("dblclick", (e) => {
       if (e.target.closest("#player-ui, #ov-menu, #player-drawer, #image-ui, #sub-picker")) return;
@@ -3121,6 +3493,35 @@ export function createPlayer(ctx) {
       },
       { passive: true },
     );
+    // Leaving the player (pointer or keyboard focus) hides the overlay quickly.
+    playerEl.addEventListener("pointerleave", () => {
+      if (!canSeek() || P.locked) return;
+      if (P.menuOpen !== null || P.drawerOpen || P.scrubbing || P.volDragging) return;
+      if (overlayVisible()) scheduleOverlayHide(900);
+    });
+    playerEl.addEventListener("focusout", () => {
+      if (!canSeek() || P.locked) return;
+      // Wait a tick: focus may be moving between two controls inside the player.
+      setTimeout(() => {
+        if (!canSeek() || P.locked || P.cleaning) return;
+        if (P.menuOpen !== null || P.drawerOpen || P.scrubbing || P.volDragging) return;
+        const active = document.activeElement;
+        if (active && playerEl.contains(active) && active !== video && active !== stage) return;
+        if (overlayVisible()) scheduleOverlayHide(1200);
+      }, 0);
+    });
+    playerEl.addEventListener("focusin", () => {
+      if (canSeek() && !P.locked) wakeOverlay();
+    });
+    // Leaving the browser window/tab drops hover and focus: hide shortly after.
+    window.addEventListener("blur", () => {
+      if (!canSeek() || P.locked || P.cleaning) return;
+      if (P.menuOpen !== null || P.drawerOpen || P.scrubbing || P.volDragging) return;
+      if (overlayVisible()) scheduleOverlayHide(800);
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && canSeek() && !P.locked && overlayVisible()) hideOverlayNow();
+    });
   }
 
   function updatePipState() {
