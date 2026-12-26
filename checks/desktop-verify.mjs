@@ -411,6 +411,123 @@ test("folder picker: unix pick handles success, cancel, kdialog fallback and mis
   await picker.dispose();
 });
 
+const RESOURCES = path.join(ROOT, "desktop", "resources");
+const NODE_BIN =
+  process.platform === "win32"
+    ? path.join(RESOURCES, "node", "node.exe")
+    : path.join(RESOURCES, "node", "node");
+const FFMPEG_BIN =
+  process.platform === "win32"
+    ? path.join(RESOURCES, "bin", "ffmpeg.exe")
+    : path.join(RESOURCES, "bin", "ffmpeg");
+
+test("bundled engine: resources exist and serve UI, ffmpeg, theater PDF.js and clean shutdown", async () => {
+  const required = [
+    path.join(RESOURCES, "engine", "engine.mjs"),
+    path.join(RESOURCES, "package.json"),
+    path.join(RESOURCES, "browsers.json"),
+    path.join(RESOURCES, "public", "index.html"),
+    path.join(RESOURCES, "theater", "index.html"),
+    path.join(RESOURCES, "pdfjs", "build", "pdf.min.mjs"),
+    path.join(RESOURCES, "pdfjs", "build", "pdf.worker.min.mjs"),
+    path.join(RESOURCES, "pdfjs", "cmaps"),
+    path.join(RESOURCES, "pdfjs", "standard_fonts"),
+    NODE_BIN,
+    FFMPEG_BIN,
+  ];
+  for (const p of required) {
+    assert.ok(
+      existsSync(p),
+      `missing bundled resource: ${p} (run node scripts/desktop-prepare.mjs)`,
+    );
+  }
+
+  const sandbox = await makeSandbox();
+  const port = await freePort();
+  const token = "bundled-token";
+  const env = {
+    ...sandbox.envBase,
+    PORT: String(port),
+    EPISODE_DESK_CONTROL_TOKEN: token,
+    EPISODE_DESK_PUBLIC_DIR: path.join(RESOURCES, "public"),
+    EPISODE_DESK_THEATER_DIR: path.join(RESOURCES, "theater"),
+    EPISODE_DESK_PDFJS_DIR: path.join(RESOURCES, "pdfjs"),
+    FFMPEG_PATH: FFMPEG_BIN,
+  };
+  const child = spawn(NODE_BIN, [path.join(RESOURCES, "engine", "engine.mjs")], {
+    cwd: RESOURCES,
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  let output = "";
+  child.stdout.on("data", (d) => {
+    output += String(d);
+  });
+  child.stderr.on("data", (d) => {
+    output += String(d);
+  });
+  try {
+    const health = await waitHealth(port, 20000);
+    assert.equal(health.app, "episode-desk");
+    assert.equal(health.version, PACKAGE_VERSION);
+
+    const root = await request(port, "GET", "/");
+    assert.equal(root.status, 200);
+    assert.match(root.text, /<title>Episode Desk<\/title>/);
+    const js = await request(port, "GET", "/desk.js");
+    assert.equal(js.status, 200);
+    assert.ok(js.text.length > 100000, "bundled desk.js should be the real UI bundle");
+
+    const state = await waitFor(
+      async () => {
+        const res = await request(port, "GET", "/api/state");
+        if (res.status !== 200) return null;
+        const data = JSON.parse(res.text);
+        return data && data.ffmpegAvailable === true ? data : null;
+      },
+      { timeoutMs: 8000, label: "bundled ffmpeg detection" },
+    );
+    assert.equal(state.ffmpegAvailable, true);
+
+    const toggle = await request(port, "POST", "/api/theater/toggle", {
+      headers: { Origin: originFor(port), "Content-Type": "application/json" },
+      body: JSON.stringify({ enable: true }),
+    });
+    assert.equal(toggle.status, 200, toggle.text);
+    const snap = JSON.parse(toggle.text);
+    assert.ok(snap.theater && snap.theater.active, `theater failed to start: ${toggle.text}`);
+    const tport = snap.theater.port;
+    const pdf = await request(tport, "GET", "/theater/pdfjs/build/pdf.min.mjs");
+    assert.equal(pdf.status, 200);
+    assert.ok(pdf.text.length > 1000);
+    const shell = await request(tport, "GET", "/");
+    assert.equal(shell.status, 200);
+
+    const off = await request(port, "POST", "/api/theater/toggle", {
+      headers: { Origin: originFor(port), "Content-Type": "application/json" },
+      body: JSON.stringify({ enable: false }),
+    });
+    assert.equal(off.status, 200);
+
+    const shut = await request(port, "POST", "/api/shutdown", {
+      headers: {
+        Origin: originFor(port),
+        "x-desk-token": token,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    assert.equal(shut.status, 200);
+    const exited = await waitExit(child, 6000);
+    assert.ok(exited, `bundled engine did not exit — output: ${output.slice(-800)}`);
+    assert.equal(existsSync(sandbox.lockPath), false);
+  } finally {
+    await stopChild(child);
+    await sandbox.cleanup();
+  }
+});
+
 let failed = 0;
 for (const { name, fn } of tests) {
   try {

@@ -7,6 +7,8 @@
 /scripts/
 /src/
 /.playwright-mcp/
+/desktop/
+/.github/
 /design-systems.html
 /liquid-glass-and-relic-preview.html
 /README.md

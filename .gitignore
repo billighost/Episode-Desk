@@ -9,3 +9,9 @@ Thumbs.db
 
 .vercel
 .env*
+/desktop/resources/
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/
+/.desktop-cache/
+*.key
+!/desktop/src-tauri/Cargo.lock
