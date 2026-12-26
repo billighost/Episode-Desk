@@ -396,7 +396,7 @@ const SeriesPageInner: React.FC<SeriesPageProps> = ({
         Back
       </button>
 
-      <section className="series-banner" aria-label={series.title}>
+      <section className="series-banner" aria-label={series.title} data-crack-surface="monolith">
         <div className="series-poster-wrap">
           <SafeImage
             src={series.poster}
@@ -473,7 +473,11 @@ const SeriesPageInner: React.FC<SeriesPageProps> = ({
         </div>
       </section>
 
-      <form className={`selection-dock ${slimDock ? "is-slim" : ""}`} onSubmit={handleSubmit}>
+      <form
+        className={`selection-dock ${slimDock ? "is-slim" : ""}`}
+        data-refract-lens="card"
+        onSubmit={handleSubmit}
+      >
         <div className="selection-top-row">
           <div className="range-field-wrap">
             <div className={`range-hollow-input ${rangeInput && parsed.error ? "has-error" : ""}`}>
@@ -629,6 +633,7 @@ const SeriesPageInner: React.FC<SeriesPageProps> = ({
               <button
                 type="button"
                 className={`icon-act-btn dock-options-btn ${optionsOpen ? "open" : ""} ${fallback ? "is-toggled" : ""}`}
+                data-elastic="1"
                 onClick={() => setOptionsOpen((v) => !v)}
                 aria-label="Download options"
                 aria-haspopup="true"
@@ -638,7 +643,12 @@ const SeriesPageInner: React.FC<SeriesPageProps> = ({
                 <SlidersHorizontal size={14} />
               </button>
               {optionsOpen && (
-                <div className="dock-options-popover" role="group" aria-label="Download options">
+                <div
+                  className="dock-options-popover"
+                  role="group"
+                  aria-label="Download options"
+                  data-refract-lens="card"
+                >
                   <label className="dock-option-row">
                     <input
                       type="checkbox"
@@ -658,6 +668,7 @@ const SeriesPageInner: React.FC<SeriesPageProps> = ({
               <button
                 type="button"
                 className="icon-act-btn dock-folder-btn"
+                data-elastic="1"
                 onClick={() => onOpenFolder({ title: series.title })}
                 aria-label="Open series folder"
                 title="Open series folder"
@@ -670,6 +681,8 @@ const SeriesPageInner: React.FC<SeriesPageProps> = ({
           <button
             type="submit"
             className={`firn-btn-primary ${selectedCount === 0 && !parsed.error ? "is-needs-selection" : ""}`}
+            data-elastic="1"
+            data-refract-lens="pill"
             disabled={busy || Boolean(parsed.error)}
             aria-disabled={busy || selectedCount === 0 || Boolean(parsed.error)}
             title={

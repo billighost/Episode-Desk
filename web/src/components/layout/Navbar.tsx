@@ -21,8 +21,145 @@ import {
   readRecentSearches,
   rememberSearch,
 } from "../../utils/recentSearches";
+import {
+  deriveAppearance,
+  readAppearance,
+  subscribeAppearance,
+} from "../../utils/appearance";
 
 export type RailValue = ProviderId | "all";
+
+interface RailSpringState {
+  x: number;
+  w: number;
+  vx: number;
+  vw: number;
+  tx: number;
+  tw: number;
+  raf: number;
+  last: number;
+  initialized: boolean;
+}
+
+/**
+ * Viscous sliding liquid-glass droplet for the provider rail in "glass" mode.
+ * Elongates with horizontal velocity and settles with zero idle work.
+ */
+function useRailDroplet(
+  railValue: RailValue,
+  railRef: React.RefObject<HTMLDivElement | null>,
+  dropletRef: React.RefObject<HTMLDivElement | null>,
+) {
+  const appearanceRef = useRef(readAppearance());
+  const derivedRef = useRef(deriveAppearance(appearanceRef.current));
+  const stateRef = useRef<RailSpringState>({
+    x: 0,
+    w: 0,
+    vx: 0,
+    vw: 0,
+    tx: 0,
+    tw: 0,
+    raf: 0,
+    last: 0,
+    initialized: false,
+  });
+
+  useEffect(() => {
+    return subscribeAppearance((next) => {
+      appearanceRef.current = next;
+      derivedRef.current = deriveAppearance(next);
+    });
+  }, []);
+
+  useEffect(() => {
+    const rail = railRef.current;
+    const droplet = dropletRef.current;
+    if (!rail || !droplet) return;
+    const st = stateRef.current;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const render = () => {
+      const gain = derivedRef.current.elasticGain;
+      const speedStretch =
+        1 + Math.min(0.26, (Math.abs(st.vx) / 900) * gain);
+      const speedSquish = 1 / Math.pow(speedStretch, 0.55);
+      droplet.style.width = `${Math.max(24, st.w).toFixed(1)}px`;
+      droplet.style.transform = `translate3d(${st.x.toFixed(2)}px, 0, 0) scale(${speedStretch.toFixed(3)}, ${speedSquish.toFixed(3)})`;
+    };
+
+    const tick = (now: number) => {
+      st.raf = 0;
+      const dt = Math.min(0.032, Math.max(0.001, (now - st.last) / 1000));
+      st.last = now;
+      const k = derivedRef.current.springStiffness;
+      const c = derivedRef.current.springDamping;
+      const ax = k * (st.tx - st.x) - c * st.vx;
+      const aw = k * (st.tw - st.w) - c * st.vw;
+      st.vx += ax * dt;
+      st.vw += aw * dt;
+      st.x += st.vx * dt;
+      st.w += st.vw * dt;
+      render();
+      const moving =
+        Math.abs(st.tx - st.x) > 0.2 ||
+        Math.abs(st.vx) > 1 ||
+        Math.abs(st.tw - st.w) > 0.2 ||
+        Math.abs(st.vw) > 1;
+      if (moving) {
+        st.raf = window.requestAnimationFrame(tick);
+      } else {
+        st.x = st.tx;
+        st.w = st.tw;
+        st.vx = 0;
+        st.vw = 0;
+        render();
+      }
+    };
+
+    const start = () => {
+      if (st.raf) return;
+      st.last = performance.now();
+      st.raf = window.requestAnimationFrame(tick);
+    };
+
+    const measure = (snap: boolean) => {
+      const active = rail.querySelector<HTMLElement>(".provider-tab.active");
+      if (!active) return;
+      const railRect = rail.getBoundingClientRect();
+      const btnRect = active.getBoundingClientRect();
+      const borderLeft =
+        parseFloat(window.getComputedStyle(rail).borderLeftWidth) || 0;
+      st.tx = btnRect.left - railRect.left - borderLeft;
+      st.tw = btnRect.width;
+      if (!st.initialized || snap || reduced) {
+        st.x = st.tx;
+        st.w = st.tw;
+        st.vx = 0;
+        st.vw = 0;
+        st.initialized = true;
+        render();
+        return;
+      }
+      start();
+    };
+
+    measure(!st.initialized);
+    const ro = new ResizeObserver(() => measure(true));
+    ro.observe(rail);
+    const onResize = () => measure(true);
+    window.addEventListener("resize", onResize);
+
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", onResize);
+      if (st.raf) {
+        window.cancelAnimationFrame(st.raf);
+        st.raf = 0;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [railValue]);
+}
 
 interface NavbarProps {
   provider: ProviderId;
@@ -153,7 +290,7 @@ const DockedSearch: React.FC<DockedSearchProps> = ({
         if (!next || !wrapRef.current?.contains(next)) setFocused(false);
       }}
     >
-      <div className="nav-search-box">
+      <div className="nav-search-box" data-refract-lens="pill">
         <Search size={15} />
         <input
           ref={inputRef}
@@ -217,6 +354,7 @@ const DockedSearch: React.FC<DockedSearchProps> = ({
           className="hero-suggest-panel nav-suggest-panel"
           role="listbox"
           aria-label="Search suggestions"
+          data-refract-lens="card"
         >
           {showRecents ? (
             <>
@@ -424,6 +562,9 @@ const TheaterControl: React.FC<TheaterControlProps> = ({
         className={`theater-nav-btn ${active ? "is-on" : ""} ${
           busy ? "is-busy" : ""
         }`}
+        data-elastic="1"
+        data-refract-lens="pill"
+        data-refract-only="glass"
         disabled={busy}
         aria-pressed={active}
         aria-expanded={open}
@@ -467,6 +608,9 @@ const TheaterControl: React.FC<TheaterControlProps> = ({
           ref={popRef}
           role="dialog"
           aria-label="Firn Theater"
+          data-refract-lens="card"
+          data-elastic="0.65"
+          data-crack-surface="plaque"
         >
           {busy ? (
             <div className="theater-pop-state">
@@ -574,6 +718,9 @@ const NavbarInner: React.FC<NavbarProps> = ({
   const providerKeys = useTablistKeys(railValues, railValue, (next) =>
     onProviderChange(next as RailValue),
   );
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const dropletRef = useRef<HTMLDivElement | null>(null);
+  useRailDroplet(railValue, railRef, dropletRef);
 
   const searchPlaceholder =
     searchScope === "all"
@@ -593,6 +740,9 @@ const NavbarInner: React.FC<NavbarProps> = ({
       className={`firn-navbar${showDockedSearch ? " search-docked" : ""} ${
         scrolled || showDockedSearch ? "scrolled" : ""
       }`}
+      data-refract-lens="pill"
+      data-refract-when="scrolled"
+      data-crack-surface="lintel"
     >
       <div className="firn-navbar-inner">
         <div className="nav-start-cluster">
@@ -613,7 +763,15 @@ const NavbarInner: React.FC<NavbarProps> = ({
             role="tablist"
             aria-label="Content source"
             onKeyDown={providerKeys.onKeyDown}
+            ref={railRef}
+            data-refract-lens="pill"
+            data-refract-only="glass"
           >
+            <div
+              className="rail-liquid-droplet"
+              ref={dropletRef}
+              aria-hidden="true"
+            />
             <button
               type="button"
               role="tab"
@@ -621,6 +779,7 @@ const NavbarInner: React.FC<NavbarProps> = ({
               aria-selected={railValue === "anime"}
               tabIndex={railValue === "anime" ? 0 : -1}
               className={`provider-tab ${railValue === "anime" ? "active" : ""}`}
+              data-elastic="0.9"
               onClick={() => onProviderChange("anime")}
             >
               Anime
@@ -632,6 +791,7 @@ const NavbarInner: React.FC<NavbarProps> = ({
               aria-selected={railValue === "movies"}
               tabIndex={railValue === "movies" ? 0 : -1}
               className={`provider-tab ${railValue === "movies" ? "active" : ""}`}
+              data-elastic="0.9"
               onClick={() => onProviderChange("movies")}
             >
               Movies &amp; Series
@@ -643,6 +803,7 @@ const NavbarInner: React.FC<NavbarProps> = ({
               aria-selected={railValue === "all"}
               tabIndex={railValue === "all" ? 0 : -1}
               className={`provider-tab provider-tab-all ${railValue === "all" ? "active" : ""}`}
+              data-elastic="0.9"
               onClick={() => onProviderChange("all")}
               title="Search Anime and Movies & Series together"
             >
@@ -674,6 +835,9 @@ const NavbarInner: React.FC<NavbarProps> = ({
             className={`queue-trigger-btn ${queueOpen ? "open" : ""} ${
               activeJobsCount > 0 ? "is-active" : ""
             }`}
+            data-elastic="1"
+            data-refract-lens="pill"
+            data-refract-only="glass"
             onClick={onToggleQueue}
             aria-label="Open download queue"
           >
@@ -713,6 +877,9 @@ const NavbarInner: React.FC<NavbarProps> = ({
           <button
             type="button"
             className={`settings-icon-btn ${settingsOpen ? "open" : ""}`}
+            data-elastic="1"
+            data-refract-lens="pill"
+            data-refract-only="glass"
             onClick={onToggleSettings}
             aria-label="Settings"
             title="Settings"

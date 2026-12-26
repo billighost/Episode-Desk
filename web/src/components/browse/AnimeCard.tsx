@@ -20,6 +20,9 @@ const ReleaseCardInner: React.FC<ReleaseCardProps> = ({
     <button
       type="button"
       className="firn-anime-card"
+      data-crack-surface="plaque"
+      data-refract-lens="card"
+      data-refract-only="glass"
       onClick={() => onSelect(item.animeSession)}
     >
       <div className="card-media">
@@ -62,6 +65,9 @@ const SearchPosterCardInner: React.FC<SearchPosterCardProps> = ({
     <button
       type="button"
       className="firn-anime-card"
+      data-crack-surface="plaque"
+      data-refract-lens="card"
+      data-refract-only="glass"
       onClick={() => onSelect(item.session)}
     >
       <div className="card-media poster-aspect">

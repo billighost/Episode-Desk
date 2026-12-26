@@ -17,6 +17,9 @@ const MoviePosterCardInner: React.FC<MoviePosterCardProps> = ({
     <button
       type="button"
       className="firn-anime-card"
+      data-crack-surface="plaque"
+      data-refract-lens="card"
+      data-refract-only="glass"
       onClick={() => onSelect(item.session)}
     >
       <div className="card-media poster-aspect">

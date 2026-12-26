@@ -3,7 +3,13 @@ import { createRoot } from "react-dom/client";
 import "./styles/fonts.css";
 import "./styles/firn.css";
 import "./styles/upgrades.css";
+import "./styles/materials.css";
 import { App } from "./App";
+import { applyAppearance, readAppearance } from "./utils/appearance";
+
+// Zero-FOUC boot: mirror the saved material system onto <html> before React
+// commits its first paint. The server snapshot re-hydrates it once loaded.
+applyAppearance(readAppearance(), { persist: false, silent: true });
 
 const BOOT_MIN_MS = 120;
 // Must be >= the #boot CSS opacity transition (0.32s) so the fade completes

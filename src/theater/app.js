@@ -9,6 +9,14 @@ import {
   setUnwatched, clearResumeByKey, listContinue, parentRelOf,
 } from "./resume.js";
 import { createPlayer } from "./player.js";
+import {
+  applyAppearance,
+  normalizeAppearance,
+  readLocalAppearance,
+} from "./appearance.js";
+import { createOpticalEngine } from "./optical.js";
+import { createCracksManager } from "./cracks.js";
+import { createElasticPhysics } from "./elastic.js";
 
 const PAGE_SIZE = 120;
 const RENDER_CHUNK = 96;
@@ -62,6 +70,9 @@ const state = {
   offline: false,
   idleLockMin: 30,
   lastActivityAt: Date.now(),
+  appearance: normalizeAppearance(readLocalAppearance() || {}),
+  // Desk-owned slider settings for every theme × style combo (read-only here).
+  appearanceByTheme: null,
 };
 
 /* ---- persistence: last folder + per-folder sort/filter ---- */
@@ -377,6 +388,22 @@ const pin = {
   lockTimer: null,
 };
 
+// Touch devices use only the on-screen keypad: never focus the hidden input
+// there (iOS/Android would raise the native keyboard). Desktops keep focus on
+// the input for paste and physical-keyboard entry.
+function pinFocusAllowed() {
+  try {
+    return window.matchMedia("(pointer: fine)").matches;
+  } catch {
+    return true;
+  }
+}
+
+function focusPinInput(options) {
+  if (!pinFocusAllowed()) return;
+  pin.input?.focus(options);
+}
+
 function pinValue() {
   return pin.input.value.replace(/\D/g, "").slice(0, 4);
 }
@@ -479,7 +506,7 @@ async function submitPin() {
     if (pin.lockedUntil > Date.now()) countdownLock();
     setTimeout(() => {
       clearOtpError();
-      if (Date.now() >= pin.lockedUntil) pin.input.focus();
+      if (Date.now() >= pin.lockedUntil) focusPinInput();
     }, 650);
   } catch {
     state.offline = true;
@@ -583,7 +610,14 @@ function initGate() {
     e.preventDefault();
     submitPin();
   });
-  $("#otp").addEventListener("click", () => pin.input.focus());
+  $("#otp").addEventListener("pointerdown", (e) => {
+    // Block the label from focusing the input on touch devices, which would
+    // otherwise summon the native keyboard.
+    if (!pinFocusAllowed()) e.preventDefault();
+  });
+  $("#otp").addEventListener("click", () => {
+    if (pinFocusAllowed()) focusPinInput({ preventScroll: true });
+  });
 
   $("#keypad").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-key]");
@@ -596,13 +630,13 @@ function initGate() {
     else if (/^\d$/.test(key)) {
       if (current.length < 4) setPin(current + key);
     }
-    pin.input.focus({ preventScroll: true });
+    focusPinInput({ preventScroll: true });
   });
 
-  // Physical keyboard anywhere on the gate feeds the PIN.
+  // Physical keyboard anywhere on the gate feeds the PIN. The readonly input
+  // does not fire input events for typing, so this listener owns all keys.
   window.addEventListener("keydown", (e) => {
     if ($("#gate").hidden) return;
-    if (document.activeElement === pin.input) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const onKeypad = Boolean(e.target?.closest?.("#keypad [data-key]"));
     if (/^\d$/.test(e.key)) {
@@ -619,8 +653,8 @@ function initGate() {
 
   renderOtp();
   renderGateQr();
-  if (window.matchMedia("(pointer: fine)").matches) {
-    setTimeout(() => pin.input.focus(), 60);
+  if (pinFocusAllowed()) {
+    setTimeout(() => focusPinInput(), 60);
   }
 }
 
@@ -633,6 +667,7 @@ async function checkSession() {
       countdownLock();
     }
     if (Number.isFinite(data.idleLockMin)) state.idleLockMin = data.idleLockMin;
+    if (data.appearance) adoptServerAppearance(data);
     lastSessionSync = Date.now();
     state.offline = false;
     return Boolean(data.authenticated);
@@ -640,6 +675,130 @@ async function checkSession() {
     state.offline = true;
     return false;
   }
+}
+
+/* ============================================================================
+   MATERIAL APPEARANCE (Relic & Glass / Liquid Glass / Temple Stone × Firn/Nocturne)
+   Separate from Episode Desk: on first run it seeds from the desk's saved look;
+   after that it persists its own copy on the server and in localStorage.
+   ============================================================================ */
+let appearanceTimer = 0;
+
+function closeAppearancePop() {
+  const pop = document.getElementById("appearance-pop");
+  const more = document.getElementById("btn-appearance");
+  if (!pop || pop.hidden) return;
+  pop.hidden = true;
+  if (more) more.setAttribute("aria-expanded", "false");
+}
+
+function adoptServerAppearance(data) {
+  if (!data || !data.appearance) return;
+  // Settings always follow the desk's per-theme map; the theater only keeps
+  // its own theme + style choice (already merged into data.appearance).
+  if (data.appearanceByTheme) state.appearanceByTheme = data.appearanceByTheme;
+  const next = normalizeAppearance(data.appearance);
+  state.appearance = next;
+  applyAppearance(next, { persist: true });
+  syncAppearanceControls();
+}
+
+function scheduleAppearanceSave() {
+  clearTimeout(appearanceTimer);
+  appearanceTimer = setTimeout(async () => {
+    appearanceTimer = 0;
+    try {
+      const res = await fetch("/api/appearance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // Only the theme + style choice is the theater's to make; the server
+        // fills in the desk's settings for that combination.
+        body: JSON.stringify({
+          appearance: {
+            uiStyle: state.appearance.uiStyle,
+            theme: state.appearance.theme,
+          },
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.appearance) adoptServerAppearance(data);
+    } catch {}
+  }, 280);
+}
+
+function syncAppearanceControls() {
+  const cfg = state.appearance;
+  document.querySelectorAll("[data-ui-style-pick]").forEach((btn) => {
+    const on = btn.getAttribute("data-ui-style-pick") === cfg.uiStyle;
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.classList.toggle("is-active", on);
+  });
+  document.querySelectorAll("[data-theme-pick]").forEach((btn) => {
+    const on = btn.getAttribute("data-theme-pick") === cfg.theme;
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.classList.toggle("is-active", on);
+  });
+}
+
+function updateAppearance(patch) {
+  let next = normalizeAppearance({ ...state.appearance, ...patch });
+  if (patch.theme) {
+    // Pull the desk's saved slider settings for the newly chosen theme.
+    const settings = state.appearanceByTheme?.[next.theme] || null;
+    if (settings) next = normalizeAppearance({ ...next, ...settings });
+  }
+  state.appearance = next;
+  applyAppearance(next, { persist: true });
+  syncAppearanceControls();
+  scheduleAppearanceSave();
+}
+
+function setupAppearance() {
+  const pop = document.getElementById("appearance-pop");
+  const more = document.getElementById("btn-appearance");
+  if (pop && more) {
+    const setOpen = (open) => {
+      pop.hidden = !open;
+      more.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+    more.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setOpen(pop.hidden);
+    });
+    pop.addEventListener("click", (e) => e.stopPropagation());
+    document.addEventListener("pointerdown", (e) => {
+      if (pop.hidden) return;
+      if (!pop.contains(e.target) && e.target !== more && !more.contains(e.target)) {
+        setOpen(false);
+      }
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !pop.hidden) {
+        e.stopPropagation();
+        closeAppearancePop();
+        more.focus({ preventScroll: true });
+      }
+    });
+  }
+  document.querySelectorAll("[data-ui-style-pick]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const style = btn.getAttribute("data-ui-style-pick");
+      if (style) updateAppearance({ uiStyle: style });
+    });
+  });
+  document.querySelectorAll("[data-theme-pick]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const theme = btn.getAttribute("data-theme-pick");
+      if (theme) updateAppearance({ theme });
+    });
+  });
+  // Keypad and secondary action buttons participate in the drag-elastic feel.
+  document.querySelectorAll(".key, .filter-clear").forEach((btn) => {
+    if (!btn.hasAttribute("data-elastic")) btn.setAttribute("data-elastic", "0.9");
+  });
+  syncAppearanceControls();
 }
 
 function showGate(message = "") {
@@ -654,6 +813,7 @@ function showGate(message = "") {
   abortThumbs();
   thumbs.paused = false;
   closeContextMenu();
+  closeAppearancePop();
   try {
     player.close();
   } catch {}
@@ -765,6 +925,7 @@ function renderRoots() {
         {
           type: "button",
           class: `root-chip${active ? " is-active" : ""}`,
+          "data-elastic": "1",
           "aria-pressed": active ? "true" : "false",
           title: root.kind === "all" ? "Everything on the desk PC" : root.path || root.label,
           onclick: () => {
@@ -1553,6 +1714,9 @@ function renderSearchSection(board, localKeys) {
       ),
     ),
   );
+  document.querySelectorAll(".smart-chip").forEach((btn) => {
+    if (!btn.hasAttribute("data-elastic")) btn.setAttribute("data-elastic", "0.9");
+  });
   const kinds = el("div", { class: "search-kinds" });
   for (const [val, label] of [["all", "All"], ["video", "Videos"], ["image", "Images"], ["audio", "Audio"], ["pdf", "PDF"]]) {
     const active = state.search.kind === val;
@@ -1560,6 +1724,7 @@ function renderSearchSection(board, localKeys) {
       el("button", {
         type: "button",
         class: `search-kind${active ? " is-active" : ""}`,
+        "data-elastic": "1",
         "aria-pressed": active ? "true" : "false",
         text: label,
         onclick: () => {
@@ -1633,6 +1798,9 @@ function continueShelf(records) {
       class: "continue-card",
       "data-tile-kind": "resume",
       "data-key": rec.key,
+      "data-crack-surface": "plaque",
+      "data-refract-lens": "card",
+      "data-refract-only": "glass",
       title: rec.name || baseName(rec.rel),
       "aria-label": `Resume ${rec.name || baseName(rec.rel)}`,
     });
@@ -1764,7 +1932,12 @@ function folderTile(entry) {
   const known = state.previews.has(previewKey);
   const hasPreviews = previews.length > 0;
   const mosaic = buildFolderMosaic(previews, known);
-  const body = el("div", { class: "folder-body" }, mosaic);
+  const body = el("div", {
+    class: "folder-body",
+    "data-crack-surface": "plaque",
+    "data-refract-lens": "card",
+    "data-refract-only": "glass",
+  }, mosaic);
   const glyph = el("span", { class: "folder-glyph" });
   glyph.append(iconSvg(entry.isDrive ? "drive" : "folder"));
   const meta = el(
@@ -1789,6 +1962,9 @@ function fileTile(entry) {
     "data-key": key,
     "data-tile-kind": "file",
     "data-rel": entry.rel,
+    "data-crack-surface": "plaque",
+    "data-refract-lens": "card",
+    "data-refract-only": "glass",
     "aria-label": entry.name,
     title: entry.name,
   });
@@ -1864,6 +2040,9 @@ function resultTile(item, mode) {
     "data-key": entryKey("file", `${root}:${item.rel}`),
     "data-tile-kind": "result",
     "data-rel": item.rel,
+    "data-crack-surface": "plaque",
+    "data-refract-lens": "card",
+    "data-refract-only": "glass",
     "aria-label": item.name,
     title: item.name,
   });
@@ -2359,6 +2538,7 @@ function syncFilterClear() {
 function resetFilterChrome() {
   $("#search-wrap")?.classList.remove("is-open");
   $(".topbar")?.classList.remove("is-searching");
+  closeAppearancePop();
 }
 
 function toggleSort() {
@@ -2558,6 +2738,7 @@ async function syncSessionConfig(force = false) {
     if (!res.ok) return;
     const data = await res.json();
     if (Number.isFinite(data.idleLockMin)) state.idleLockMin = data.idleLockMin;
+    if (data.appearance) adoptServerAppearance(data);
     if (data.authenticated === false && $("#gate").hidden) {
       showGate("Session ended. Enter PIN to continue.");
     }
@@ -2645,18 +2826,28 @@ function bindApp() {
     const lib = state.roots.find((r) => r.kind === "library") || state.roots[0];
     if (lib) navigate(lib.id, "");
   });
-  $("#btn-layout").addEventListener("click", () => {
+  // Topbar layout/sort/refresh/lock live inside the Appearance popover now;
+  // dismiss the popover after one of those actions runs.
+  const layoutBtn = $("#btn-layout");
+  if (layoutBtn) layoutBtn.addEventListener("click", () => {
     state.layout = state.layout === "grid" ? "list" : "grid";
     localStorage.setItem("firn-theater-layout", state.layout);
     applyLayout();
+    closeAppearancePop();
   });
-  $("#btn-sort").addEventListener("click", toggleSort);
-  $("#btn-refresh").addEventListener("click", () => {
+  const sortBtn = $("#btn-sort");
+  if (sortBtn) sortBtn.addEventListener("click", () => {
+    toggleSort();
+    closeAppearancePop();
+  });
+  const refreshBtn = $("#btn-refresh");
+  if (refreshBtn) refreshBtn.addEventListener("click", () => {
     state.previews.clear();
     state.previewInFlight.clear();
     void refreshRoots({ force: true });
     if (state.view === "smart" && state.smartView) void loadSmart(state.rootId, state.smartView, state.smartRel);
     else if (state.rootId) void loadBrowse(state.rootId, state.rel);
+    closeAppearancePop();
   });
   window.addEventListener("focus", () => {
     if (!$("#gate").hidden) return;
@@ -2669,7 +2860,8 @@ function bindApp() {
       // A paged folder's loaded pages are kept; only the root list refreshes.
     }
   });
-  $("#btn-logout").addEventListener("click", async () => {
+  const logoutBtn = $("#btn-logout");
+  if (logoutBtn) logoutBtn.addEventListener("click", async () => {
     setLockMarked(true);
     player.saveNow();
     try {
@@ -2678,6 +2870,7 @@ function bindApp() {
     try {
       history.replaceState(null, "", location.pathname + location.search);
     } catch {}
+    closeAppearancePop();
     showGate("Enter PIN to unlock.");
   });
 
@@ -2965,8 +3158,13 @@ function hideBoot() {
 }
 
 async function boot() {
+  applyAppearance(state.appearance, { persist: false, silent: true });
   initGate();
   bindApp();
+  setupAppearance();
+  createOpticalEngine();
+  createCracksManager();
+  createElasticPhysics();
   applyLayout();
   syncFilterClear();
   bindIdle();

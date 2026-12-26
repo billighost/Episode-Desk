@@ -230,6 +230,7 @@ const MoviesBrowseViewInner: React.FC<MoviesBrowseViewProps> = ({
                 <button
                   type="button"
                   aria-pressed={genreFilter === "all"}
+                  data-elastic="1"
                   className={`genre-pill ${genreFilter === "all" ? "active" : ""}`}
                   onClick={() => setGenreFilter("all")}
                 >
@@ -240,6 +241,7 @@ const MoviesBrowseViewInner: React.FC<MoviesBrowseViewProps> = ({
                     key={g}
                     type="button"
                     aria-pressed={genreFilter === g}
+                    data-elastic="1"
                     className={`genre-pill ${genreFilter === g ? "active" : ""}`}
                     onClick={() => setGenreFilter((cur) => (cur === g ? "all" : g))}
                   >
@@ -354,6 +356,9 @@ const MoviesBrowseViewInner: React.FC<MoviesBrowseViewProps> = ({
                     key={rec.title}
                     type="button"
                     className="continue-card"
+                    data-crack-surface="plaque"
+                    data-refract-lens="card"
+                    data-refract-only="glass"
                     disabled={!rec.session}
                     onClick={() => rec.session && onSelectItem(rec.session)}
                     title={rec.session ? `Open ${rec.title}` : rec.title}
@@ -401,6 +406,7 @@ const MoviesBrowseViewInner: React.FC<MoviesBrowseViewProps> = ({
                 <button
                   type="button"
                   aria-pressed={genreFilter === "all"}
+                  data-elastic="1"
                   className={`genre-pill ${genreFilter === "all" ? "active" : ""}`}
                   onClick={() => setGenreFilter("all")}
                 >
@@ -411,6 +417,7 @@ const MoviesBrowseViewInner: React.FC<MoviesBrowseViewProps> = ({
                     key={g}
                     type="button"
                     aria-pressed={genreFilter === g}
+                    data-elastic="1"
                     className={`genre-pill ${genreFilter === g ? "active" : ""}`}
                     onClick={() => setGenreFilter((cur) => (cur === g ? "all" : g))}
                   >

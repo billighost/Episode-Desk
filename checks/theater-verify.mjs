@@ -570,7 +570,12 @@ try {
     await page.locator("#gate").waitFor({ state: "visible", timeout: 8000 });
     // 1) Focus the single input, ensure 4 visual cells exist.
     assert.equal(await page.locator(".otp-cell").count(), 4, "4 visual OTP cells");
-    assert.ok(await page.locator(".otp-input").evaluate((n) => n.getAttribute("inputmode") === "numeric"));
+    assert.ok(
+      await page.locator(".otp-input").evaluate(
+        (n) => n.hasAttribute("readonly") && n.getAttribute("inputmode") === "none",
+      ),
+      "PIN input is readonly + inputmode=none so phones never raise the native keyboard",
+    );
     assert.equal(await page.locator("#pin-submit").isDisabled(), true, "submit disabled until 4 digits");
     // 2) Type the wrong PIN physically into the hidden input.
     const wrong = String((Number(fresh.pin) + 1) % 10000).padStart(4, "0");
@@ -682,14 +687,23 @@ try {
     await page.locator('.folder-tile:has-text("Show One")').click();
     await page.locator('.folder-tile:has-text("Season 1")').click();
     await page.locator('.file-tile:has-text("Show One - E01.mp4")').waitFor({ timeout: 5000 });
-    // 8) Layout toggle + sort + filter.
+    // 8) Layout toggle + sort + filter. The topbar controls now live inside
+    //    the consolidated Appearance popover (#btn-appearance).
+    const openControls = async () => {
+      await page.locator("#btn-appearance").click();
+      await page.locator("#appearance-pop").waitFor({ state: "visible", timeout: 2000 });
+    };
+    await openControls();
     await page.locator("#btn-layout").click();
     assert.ok(await page.evaluate(() => document.body.classList.contains("view-list")), "list layout applied");
+    await openControls();
     await page.locator("#btn-layout").click();
     assert.ok(!(await page.evaluate(() => document.body.classList.contains("view-list"))), "grid layout restored");
+    await openControls();
     await page.locator("#btn-sort").click();
     const namesDesc = await page.locator(".file-tile .file-name").allInnerTexts();
     assert.deepEqual(namesDesc, [...namesDesc].sort((a, b) => b.localeCompare(a, undefined, { numeric: true, sensitivity: "base" })), "sort descending");
+    await openControls();
     await page.locator("#btn-sort").click();
     await page.locator("#filter").fill("E02");
     assert.equal(await page.locator(".file-tile").count(), 1, "filter narrows files");
@@ -760,6 +774,8 @@ try {
     await page.reload();
     await page.locator("#app").waitFor({ state: "visible", timeout: 8000 });
     assert.equal(await page.locator("#gate").isVisible(), false, "session remembered across reload");
+    await page.locator("#btn-appearance").click();
+    await page.locator("#appearance-pop").waitFor({ state: "visible", timeout: 2000 });
     await page.locator("#btn-logout").click();
     await page.locator("#gate").waitFor({ state: "visible", timeout: 5000 });
     assert.equal(await page.locator("#app").isVisible(), false, "lock hides app");

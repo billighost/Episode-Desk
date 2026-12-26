@@ -9,6 +9,8 @@ import { useMoviesCatalog } from "./hooks/useMoviesCatalog";
 import { useUnifiedSearch } from "./hooks/useUnifiedSearch";
 import { useScrollMorph } from "./hooks/useScrollMorph";
 import { FirnSnowLayer } from "./components/canvas/FirnSnowLayer";
+import { OpticalGlassEngine } from "./components/canvas/OpticalGlassEngine";
+import { TempleCracksManager } from "./components/canvas/TempleCracksManager";
 import { Navbar } from "./components/layout/Navbar";
 import { BrowseView } from "./components/browse/BrowseView";
 import { SeriesPage } from "./components/series/SeriesPage";
@@ -18,6 +20,13 @@ import { UnifiedSearchSection } from "./components/search/UnifiedSearchSection";
 import { QueueDrawer } from "./components/queue/QueueDrawer";
 import { SettingsDrawer, applyTheme } from "./components/settings/SettingsDrawer";
 import { ShortcutSheet } from "./components/layout/ShortcutSheet";
+import { useElasticPhysics } from "./hooks/useElasticPhysics";
+import {
+  DEFAULT_APPEARANCE,
+  appearanceFor,
+  appearanceMapFromPreferences,
+  applyAppearance,
+} from "./utils/appearance";
 
 const FALLBACK_PREFS: DeskPreferences = {
   browserMode: "automated",
@@ -29,6 +38,14 @@ const FALLBACK_PREFS: DeskPreferences = {
   onError: "pause",
   subtitleLang: "en",
   muxSubtitles: false,
+  uiTheme: "firn",
+  theaterAppearance: null,
+  uiStyle: DEFAULT_APPEARANCE.uiStyle,
+  uiBackdrop: DEFAULT_APPEARANCE.uiBackdrop,
+  uiGlassFrost: DEFAULT_APPEARANCE.uiGlassFrost,
+  uiBlobbiness: DEFAULT_APPEARANCE.uiBlobbiness,
+  uiStoneDepth: DEFAULT_APPEARANCE.uiStoneDepth,
+  uiTempleCracks: DEFAULT_APPEARANCE.uiTempleCracks,
 };
 
 const EMPTY_WATCHLIST: Array<{ title: string; session?: string }> = [];
@@ -80,6 +97,7 @@ export const App: React.FC = () => {
   const unified = useUnifiedSearch(searchScope === "all", activeQuery);
 
   const { scrolled, docked: searchDocked } = useScrollMorph(18, 144);
+  useElasticPhysics();
   const [queueOpen, setQueueOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
@@ -111,6 +129,31 @@ export const App: React.FC = () => {
       /* first run: nothing saved yet */
     }
   }, []);
+
+  // Material system: once the server snapshot hydrates, apply its saved
+  // appearance preferences (the synchronous localStorage mirror booted first).
+  const appearanceHydratedRef = useRef(false);
+  useEffect(() => {
+    if (!snapshot || appearanceHydratedRef.current) return;
+    appearanceHydratedRef.current = true;
+    let localTheme: "firn" | "nocturne" =
+      snapshot.preferences.uiTheme === "nocturne" ? "nocturne" : "firn";
+    let hasLocalTheme = false;
+    try {
+      const saved = window.localStorage.getItem("episode-desk-theme");
+      if (saved != null) {
+        hasLocalTheme = true;
+        localTheme = saved === "nocturne" ? "nocturne" : "firn";
+      }
+    } catch {}
+    const map = appearanceMapFromPreferences(snapshot.preferences);
+    applyAppearance(
+      appearanceFor(map, localTheme, snapshot.preferences.uiStyle),
+    );
+    if (!hasLocalTheme && snapshot.preferences.uiTheme === "nocturne") {
+      applyTheme("nocturne");
+    }
+  }, [snapshot]);
 
   const { activeJobsCount, runningCount, waitingCount, totalQueueCount, activePercent } = useMemo(() => {
     const items = snapshot?.items || [];
@@ -788,6 +831,8 @@ export const App: React.FC = () => {
       </a>
 
       <FirnSnowLayer scrolled={scrolled} detailOpen={inDetailView || queueOpen || settingsOpen} />
+      <OpticalGlassEngine />
+      <TempleCracksManager />
 
       <div className="app-root">
         {!online && (
@@ -959,6 +1004,7 @@ export const App: React.FC = () => {
           className={`firn-toast ${toast.tone === "error" ? "error" : ""} ${
             toast.actionLabel ? "has-action" : ""
           }`}
+          data-refract-lens="card"
           role="status"
           onMouseEnter={holdToast}
           onMouseLeave={resumeToast}

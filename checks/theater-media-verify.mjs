@@ -711,6 +711,8 @@ try {
     // --- B6. Episode ordering + drawer + next/prev ---
     await openFolder("Episode Sort");
     await fileTile("Show - Episode 81.mp4").waitFor({ state: "visible", timeout: 8000 });
+    await page.locator("#btn-appearance").click();
+    await page.locator("#appearance-pop").waitFor({ state: "visible", timeout: 2000 });
     await page.locator("#btn-sort").click();
     await page.waitForFunction(
       () => {
@@ -800,6 +802,8 @@ try {
     );
     await closePlayer();
     // Restore ascending browse sort for the remaining folder tests.
+    await page.locator("#btn-appearance").click();
+    await page.locator("#appearance-pop").waitFor({ state: "visible", timeout: 2000 });
     await page.locator("#btn-sort").click();
     await page.waitForFunction(
       () => {
@@ -1078,7 +1082,44 @@ try {
       }
     });
     assert.ok(Math.abs(Number(storedVol) - vol60) < 0.001, `persisted volume matches (${storedVol} vs ${vol60})`);
+
+    // Narrow-phone overlay: volume drops to its own second line, wide slider.
+    await page.setViewportSize({ width: 390, height: 760 });
     await wakePlayer();
+    await delay(150);
+    const narrow = await page.evaluate(() => {
+      const vol = document.querySelector(".ov-vol");
+      const v = vol.getBoundingClientRect();
+      const row = document.querySelector(".ov-row").getBoundingClientRect();
+      const slider = document.querySelector("#ov-volume").getBoundingClientRect();
+      const others = [...document.querySelectorAll(".ov-row > *")]
+        .filter((el) => el !== vol && getComputedStyle(el).display !== "none")
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0);
+      const firstLine = others.filter((r) => r.top < v.top && r.bottom <= v.top + 4);
+      return {
+        volTop: v.top,
+        volWidth: v.width,
+        rowWidth: row.width,
+        sliderWidth: slider.width,
+        sliderHeight: slider.height,
+        firstLineCount: firstLine.length,
+        firstLineBottom: firstLine.length ? Math.max(...firstLine.map((r) => r.bottom)) : 0,
+      };
+    });
+    assert.ok(narrow.firstLineCount >= 3, "transport controls sit on the first line");
+    assert.ok(narrow.volTop >= narrow.firstLineBottom - 1, "volume pill drops to a second line");
+    assert.ok(narrow.volWidth >= narrow.rowWidth * 0.85, "volume pill spans the second line");
+    assert.ok(narrow.sliderWidth >= 150, `volume slider is wide on phones (got ${narrow.sliderWidth})`);
+    assert.ok(narrow.sliderHeight >= 36, "volume slider touch target is tall enough");
+    await clickVolumeAt(0.25);
+    const volQuarter = await page.locator("#player-video").evaluate((v) => v.volume);
+    assert.ok(Math.abs(volQuarter - 0.25) <= 0.04, `narrow-phone slider responds at 25% (got ${volQuarter})`);
+    await page.setViewportSize({ width: 1100, height: 820 });
+    await wakePlayer();
+    await clickVolumeAt(0.6);
+    console.log("  [ok] narrow-phone overlay: volume on its own second line with a wide responsive slider");
+
     await page.locator("#ov-next").click();
     await page.waitForFunction(
       () => document.querySelector("#player-title")?.textContent === "Show - Episode 82.mp4",

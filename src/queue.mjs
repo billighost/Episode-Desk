@@ -88,7 +88,107 @@ export const defaultPrefs = {
   theaterIdleLockMin: 30,
   // Stable preferred port so an installed PWA's origin survives restarts.
   theaterPort: 4318,
+  // Material system (Firn/Nocturne): Relic & Glass default + consolidated macros.
+  uiStyle: "hybrid",
+  uiBackdrop: 65,
+  uiGlassFrost: 35,
+  uiBlobbiness: 60,
+  uiStoneDepth: 65,
+  uiTempleCracks: 55,
+  // Desk theme persisted so a fresh Theater can seed from the desk's look.
+  uiTheme: "firn",
+  // Per-theme × per-style slider settings owned by the desk. The Theater reads
+  // these (read-only) so each theme carries the look configured on the desk.
+  uiAppearanceMap: null,
+  // The Theater's chosen theme + style (null = follow the desk's choice).
+  theaterAppearance: null,
 };
+
+const APPEARANCE_THEMES = ["firn", "nocturne"];
+const APPEARANCE_STYLES = ["hybrid", "glass", "relic"];
+
+function sanitizeAppearanceSettings(value, fallback) {
+  const src = value && typeof value === "object" ? value : {};
+  const fb = fallback && typeof fallback === "object" ? fallback : {};
+  return {
+    uiBackdrop: clampPercent(src.uiBackdrop, clampPercent(fb.uiBackdrop, 65)),
+    uiGlassFrost: clampPercent(
+      src.uiGlassFrost,
+      clampPercent(fb.uiGlassFrost, 35),
+    ),
+    uiBlobbiness: clampPercent(
+      src.uiBlobbiness,
+      clampPercent(fb.uiBlobbiness, 60),
+    ),
+    uiStoneDepth: clampPercent(
+      src.uiStoneDepth,
+      clampPercent(fb.uiStoneDepth, 65),
+    ),
+    uiTempleCracks: clampPercent(
+      src.uiTempleCracks,
+      clampPercent(fb.uiTempleCracks, 55),
+    ),
+  };
+}
+
+/** Normalize a theme → slider-settings map, seeding missing entries. */
+export function sanitizeAppearanceMap(value, fallback) {
+  const seed = sanitizeAppearanceSettings(fallback, null);
+  const map = {};
+  for (const theme of APPEARANCE_THEMES) {
+    const src =
+      value && typeof value === "object" ? value[theme] ?? value : null;
+    map[theme] = sanitizeAppearanceSettings(src, seed);
+  }
+  return map;
+}
+
+const clampPercent = (value, fallback) => {
+  if (value === null || value === undefined || value === "") return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(100, Math.max(0, n));
+};
+
+export const defaultTheaterAppearance = {
+  uiStyle: "hybrid",
+  theme: "firn",
+  uiBackdrop: 65,
+  uiGlassFrost: 35,
+  uiBlobbiness: 60,
+  uiStoneDepth: 65,
+  uiTempleCracks: 55,
+};
+
+export function sanitizeTheaterAppearance(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return {
+    uiStyle: ["hybrid", "glass", "relic"].includes(value.uiStyle)
+      ? value.uiStyle
+      : "hybrid",
+    theme: value.theme === "nocturne" ? "nocturne" : "firn",
+    uiBackdrop: clampPercent(value.uiBackdrop, 65),
+    uiGlassFrost: clampPercent(value.uiGlassFrost, 35),
+    uiBlobbiness: clampPercent(value.uiBlobbiness, 60),
+    uiStoneDepth: clampPercent(value.uiStoneDepth, 65),
+    uiTempleCracks: clampPercent(value.uiTempleCracks, 55),
+  };
+}
+
+/** The Desk's active look: its chosen theme/style with that combo's settings. */
+export function effectiveTheaterAppearance(prefs = {}) {
+  const style = APPEARANCE_STYLES.includes(prefs.uiStyle)
+    ? prefs.uiStyle
+    : "hybrid";
+  const theme = prefs.uiTheme === "nocturne" ? "nocturne" : "firn";
+  const seed = sanitizeAppearanceSettings(prefs, null);
+  const map = sanitizeAppearanceMap(prefs.uiAppearanceMap, seed);
+  return {
+    uiStyle: style,
+    theme,
+    ...map[theme],
+  };
+}
 
 function formatDiskBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
@@ -165,6 +265,29 @@ function getPrefs(values) {
     Number.isFinite(rawTheaterPort) && rawTheaterPort >= 1024 && rawTheaterPort <= 65535
       ? rawTheaterPort
       : 4318;
+  // Material appearance preferences: safely default/clamp so older queue files
+  // and partial /api/preferences payloads never fail validation.
+  const uiStyle = ["hybrid", "glass", "relic"].includes(p.uiStyle)
+    ? p.uiStyle
+    : "hybrid";
+  const uiBackdrop = clampPercent(p.uiBackdrop, 65);
+  const uiGlassFrost = clampPercent(p.uiGlassFrost, 35);
+  const uiBlobbiness = clampPercent(p.uiBlobbiness, 60);
+  const uiStoneDepth = clampPercent(p.uiStoneDepth, 65);
+  const uiTempleCracks = clampPercent(p.uiTempleCracks, 55);
+  const uiTheme = p.uiTheme === "nocturne" ? "nocturne" : "firn";
+  const uiAppearanceSeed = {
+    uiBackdrop,
+    uiGlassFrost,
+    uiBlobbiness,
+    uiStoneDepth,
+    uiTempleCracks,
+  };
+  const uiAppearanceMap = sanitizeAppearanceMap(
+    p.uiAppearanceMap,
+    uiAppearanceSeed,
+  );
+  const theaterAppearance = sanitizeTheaterAppearance(p.theaterAppearance);
 
   return {
     quality,
@@ -184,6 +307,15 @@ function getPrefs(values) {
     theaterFolders,
     theaterIdleLockMin,
     theaterPort,
+    uiStyle,
+    uiBackdrop,
+    uiGlassFrost,
+    uiBlobbiness,
+    uiStoneDepth,
+    uiTempleCracks,
+    uiTheme,
+    uiAppearanceMap,
+    theaterAppearance,
   };
 }
 
@@ -1465,7 +1597,35 @@ export function createQueue({
       await task;
     },
     preferences(values) {
-      state.preferences = getPrefs({ ...state.preferences, ...values });
+      const patch = { ...values };
+      const sliderKeys = [
+        "uiBackdrop",
+        "uiGlassFrost",
+        "uiBlobbiness",
+        "uiStoneDepth",
+        "uiTempleCracks",
+      ];
+      // Older callers (and partial API payloads) send sliders without the
+      // per-theme map: mirror them into the active theme's entry.
+      if (
+        sliderKeys.some((key) => key in patch) &&
+        !("uiAppearanceMap" in patch)
+      ) {
+        const theme =
+          (patch.uiTheme ?? state.preferences.uiTheme) === "nocturne"
+            ? "nocturne"
+            : "firn";
+        const map = sanitizeAppearanceMap(
+          state.preferences.uiAppearanceMap,
+          state.preferences,
+        );
+        map[theme] = sanitizeAppearanceSettings(
+          { ...state.preferences, ...patch },
+          map[theme],
+        );
+        patch.uiAppearanceMap = map;
+      }
+      state.preferences = getPrefs({ ...state.preferences, ...patch });
       persist();
       return state.preferences;
     },

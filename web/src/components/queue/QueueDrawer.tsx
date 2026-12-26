@@ -250,6 +250,8 @@ const QueueDrawerInner: React.FC<QueueDrawerProps> = ({
         aria-label="Downloads"
         role="dialog"
         aria-modal="true"
+        data-refract-lens="card"
+        data-crack-surface="drawer"
         ref={panelRef as React.RefObject<HTMLElement | null>}
       >
         <div className="drawer-head">
@@ -284,6 +286,9 @@ const QueueDrawerInner: React.FC<QueueDrawerProps> = ({
               <button
                 type="button"
                 className={`drawer-pause-pill ${snapshot?.paused ? "paused" : ""}`}
+                data-elastic="1"
+                data-refract-lens="pill"
+                data-refract-only="glass"
                 disabled={busy}
                 onClick={() => onAction(snapshot?.paused ? "resume" : "pause")}
                 aria-label={snapshot?.paused ? "Resume queue" : "Pause queue"}
@@ -296,6 +301,7 @@ const QueueDrawerInner: React.FC<QueueDrawerProps> = ({
             <button
               type="button"
               className="icon-act-btn"
+              data-elastic="1"
               onClick={onClose}
               aria-label="Close panel"
             >
@@ -528,6 +534,9 @@ const QueueDrawerInner: React.FC<QueueDrawerProps> = ({
                     <details
                       key={group.title}
                       className="library-group"
+                      data-crack-surface="plaque"
+                      data-refract-lens="card"
+                      data-refract-only="glass"
                       open={groupedLibrary.length === 1 || Boolean(libFilter)}
                     >
                       <summary>
@@ -616,6 +625,7 @@ const QueueDrawerInner: React.FC<QueueDrawerProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={`Preview ${previewEntry.title}`}
+            data-refract-lens="card"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="theater-head">
@@ -629,6 +639,7 @@ const QueueDrawerInner: React.FC<QueueDrawerProps> = ({
               <button
                 type="button"
                 className="icon-act-btn"
+                data-elastic="1"
                 onClick={() => setPreviewId(null)}
                 aria-label="Close preview"
               >
@@ -664,6 +675,7 @@ const QueueDrawerInner: React.FC<QueueDrawerProps> = ({
               <button
                 type="button"
                 className="firn-btn-ghost"
+                data-elastic="1"
                 onClick={() => onOpenFile(previewEntry.id)}
               >
                 <Play size={13} /> Open in default player
@@ -714,6 +726,9 @@ const LibraryRowInner: React.FC<LibraryRowProps> = ({
       className={`q-row status-saved ${isMissing ? "is-missing-file" : ""} ${
         entry.watched ? "is-watched" : ""
       }`}
+      data-crack-surface="plaque"
+      data-refract-lens="card"
+      data-refract-only="glass"
     >
       <div className="q-row-top">
         <span className="q-ep-chit">{formatQueueChit(entry)}</span>
@@ -760,6 +775,7 @@ const LibraryRowInner: React.FC<LibraryRowProps> = ({
             <button
               type="button"
               className="icon-act-btn"
+              data-elastic="1"
               disabled={busy}
               onClick={() => onAction("redownload", entry.id)}
               aria-label={`Re-download ${entry.title}`}
@@ -773,6 +789,7 @@ const LibraryRowInner: React.FC<LibraryRowProps> = ({
               <button
                 type="button"
                 className="icon-act-btn"
+                data-elastic="1"
                 onClick={() => onPreview(entry.id)}
                 aria-label={`Preview ${entry.title}`}
                 title="Preview in Firn Theater"
@@ -782,6 +799,7 @@ const LibraryRowInner: React.FC<LibraryRowProps> = ({
               <button
                 type="button"
                 className="icon-act-btn"
+                data-elastic="1"
                 onClick={() => {
                   if (!entry.watched) onAction("watched", entry.id, { watched: true });
                   onOpenFile(entry.id);
@@ -794,6 +812,7 @@ const LibraryRowInner: React.FC<LibraryRowProps> = ({
               <button
                 type="button"
                 className="icon-act-btn"
+                data-elastic="1"
                 onClick={() => onRevealFile(entry.id)}
                 aria-label={`Show ${entry.title} in Explorer`}
                 title="Show in Explorer"
@@ -804,6 +823,7 @@ const LibraryRowInner: React.FC<LibraryRowProps> = ({
               <button
                 type="button"
                 className={`icon-act-btn watched-toggle ${entry.watched ? "is-on" : ""}`}
+                data-elastic="1"
                 disabled={busy}
                 onClick={() =>
                   onAction("watched", entry.id, { watched: !entry.watched })

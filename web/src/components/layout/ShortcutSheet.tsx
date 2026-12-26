@@ -51,6 +51,8 @@ export const ShortcutSheet: React.FC<ShortcutSheetProps> = ({ open, onClose }) =
         role="dialog"
         aria-modal="true"
         aria-labelledby="shortcut-sheet-title"
+        data-refract-lens="card"
+        data-crack-surface="plaque"
         ref={panelRef as React.RefObject<HTMLDivElement | null>}
       >
         <div className="drawer-head">
@@ -60,6 +62,7 @@ export const ShortcutSheet: React.FC<ShortcutSheetProps> = ({ open, onClose }) =
           <button
             type="button"
             className="icon-act-btn"
+            data-elastic="1"
             onClick={onClose}
             aria-label="Close shortcuts"
           >

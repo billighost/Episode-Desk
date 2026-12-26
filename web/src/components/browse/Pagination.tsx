@@ -37,6 +37,7 @@ export const Pagination: React.FC<PaginationProps> = ({
       <button
         type="button"
         className="page-chit"
+        data-elastic="1"
         disabled={disabled || page <= 1}
         onClick={() => onPageChange(page - 1)}
         aria-label="Previous page"
@@ -58,6 +59,7 @@ export const Pagination: React.FC<PaginationProps> = ({
             key={entry}
             type="button"
             className={`page-chit ${entry === page ? "current" : ""}`}
+            data-elastic="1"
             disabled={disabled}
             aria-current={entry === page ? "page" : undefined}
             onClick={() => onPageChange(entry)}
@@ -70,6 +72,7 @@ export const Pagination: React.FC<PaginationProps> = ({
       <button
         type="button"
         className="page-chit"
+        data-elastic="1"
         disabled={disabled || page >= lastPage}
         onClick={() => onPageChange(page + 1)}
         aria-label="Next page"

@@ -25,6 +25,20 @@ import type {
 import { formatBytes } from "../../utils/episodes";
 import { FirnSelect, type FirnOption } from "../ui/FirnDropdown";
 import { useModalDrawer, useTablistKeys } from "../../hooks/useModalDrawer";
+import {
+  DEFAULT_SETTINGS,
+  appearanceFor,
+  appearanceMapFromPreferences,
+  applyAppearance,
+  isDefaultAppearance,
+  normalizeAppearance,
+  normalizeSettings,
+  normalizeUiStyle,
+  settingsFromAppearance,
+  type AppearanceConfig,
+  type UiAppearanceMap,
+  type UiStyle,
+} from "../../utils/appearance";
 
 interface SettingsDrawerProps {
   open: boolean;
@@ -182,6 +196,36 @@ const SegRowInner: React.FC<{
 
 const SegRow = memo(SegRowInner);
 
+const APPEARANCE_STYLE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "hybrid", label: "Relic & Glass" },
+  { value: "glass", label: "Liquid Glass" },
+  { value: "relic", label: "Temple Stone" },
+];
+
+const AppearanceSlider: React.FC<{
+  id: string;
+  label: string;
+  value: number;
+  onChange: (next: number) => void;
+}> = ({ id, label, value, onChange }) => (
+  <div className="settings-field appearance-slider-row">
+    <label className="appearance-slider-head" htmlFor={id}>
+      <span>{label}</span>
+      <span className="appearance-slider-val">{Math.round(value)}%</span>
+    </label>
+    <input
+      id={id}
+      type="range"
+      min={0}
+      max={100}
+      step={1}
+      value={Math.round(value)}
+      aria-label={label}
+      onChange={(e) => onChange(Number(e.target.value))}
+    />
+  </div>
+);
+
 const SettingsDrawerInner: React.FC<SettingsDrawerProps> = ({
   open,
   preferences,
@@ -257,9 +301,43 @@ const SettingsDrawerInner: React.FC<SettingsDrawerProps> = ({
       .catch(() => {});
   }, [open]);
   const [theme, setTheme] = useState<"firn" | "nocturne">(currentTheme);
+  const themeRef = useRef(theme);
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
+  const [appearanceMap, setAppearanceMap] = useState<UiAppearanceMap>(() =>
+    appearanceMapFromPreferences(preferences),
+  );
+  const appearanceMapRef = useRef(appearanceMap);
+  useEffect(() => {
+    appearanceMapRef.current = appearanceMap;
+  }, [appearanceMap]);
+  const [appearance, setAppearance] = useState<AppearanceConfig>(() =>
+    appearanceFor(
+      appearanceMapFromPreferences(preferences),
+      currentTheme(),
+      normalizeUiStyle(preferences.uiStyle),
+    ),
+  );
+  const appearanceRef = useRef<AppearanceConfig>(appearance);
+  useEffect(() => {
+    appearanceRef.current = appearance;
+  }, [appearance]);
   const chooseTheme = (next: "firn" | "nocturne") => {
     applyTheme(next);
     setTheme(next);
+    themeRef.current = next;
+    // Each theme keeps its own saved style + slider settings.
+    const nextAppearance = appearanceFor(
+      appearanceMapRef.current,
+      next,
+      appearanceRef.current.uiStyle,
+    );
+    appearanceRef.current = nextAppearance;
+    setAppearance(nextAppearance);
+    applyAppearance(nextAppearance);
+    // Persist on the server too so the Theater can follow the desk's themes.
+    scheduleSave({ uiTheme: next });
   };
   const themeKeys = useTablistKeys(["firn", "nocturne"], theme, (next) =>
     chooseTheme(next as "firn" | "nocturne"),
@@ -318,6 +396,17 @@ const SettingsDrawerInner: React.FC<SettingsDrawerProps> = ({
     setTheaterIdleLockMin(
       normalizeIdleLock(preferences.theaterIdleLockMin ?? theater?.idleLockMin),
     );
+    const hydratedMap = appearanceMapFromPreferences(preferences);
+    const hydratedAppearance = appearanceFor(
+      hydratedMap,
+      currentTheme(),
+      normalizeUiStyle(preferences.uiStyle),
+    );
+    appearanceMapRef.current = hydratedMap;
+    setAppearanceMap(hydratedMap);
+    appearanceRef.current = hydratedAppearance;
+    setAppearance(hydratedAppearance);
+    applyAppearance(hydratedAppearance);
   }, [open, prefsLoaded, preferences]);
 
   const scheduleSave = (patch: Partial<DeskPreferences>) => {
@@ -342,6 +431,69 @@ const SettingsDrawerInner: React.FC<SettingsDrawerProps> = ({
     },
     [],
   );
+
+  const updateAppearance = (patch: Partial<AppearanceConfig>) => {
+    const activeTheme = themeRef.current;
+    const prev = appearanceRef.current;
+    let next: AppearanceConfig;
+    let nextMap = appearanceMapRef.current;
+    if (patch.uiStyle && patch.uiStyle !== prev.uiStyle) {
+      // Interface style applies across the whole theme; slider settings stay
+      // exactly as configured for the active theme.
+      next = normalizeAppearance({ ...prev, uiStyle: patch.uiStyle });
+    } else {
+      const nextSettings = normalizeSettings({
+        ...settingsFromAppearance(prev),
+        ...patch,
+      });
+      next = normalizeAppearance({ ...prev, ...nextSettings });
+      nextMap = {
+        ...appearanceMapRef.current,
+        [activeTheme]: nextSettings,
+      };
+    }
+    appearanceMapRef.current = nextMap;
+    setAppearanceMap(nextMap);
+    appearanceRef.current = next;
+    setAppearance(next);
+    applyAppearance(next);
+    scheduleSave({
+      uiStyle: next.uiStyle,
+      uiBackdrop: next.uiBackdrop,
+      uiGlassFrost: next.uiGlassFrost,
+      uiBlobbiness: next.uiBlobbiness,
+      uiStoneDepth: next.uiStoneDepth,
+      uiTempleCracks: next.uiTempleCracks,
+      uiAppearanceMap: nextMap,
+    });
+  };
+
+  const resetAppearanceLook = () => {
+    const activeTheme = themeRef.current;
+    const prev = appearanceRef.current;
+    const next = normalizeAppearance({
+      uiStyle: prev.uiStyle,
+      ...DEFAULT_SETTINGS,
+    });
+    const nextMap: UiAppearanceMap = {
+      ...appearanceMapRef.current,
+      [activeTheme]: { ...DEFAULT_SETTINGS },
+    };
+    appearanceMapRef.current = nextMap;
+    setAppearanceMap(nextMap);
+    appearanceRef.current = next;
+    setAppearance(next);
+    applyAppearance(next);
+    scheduleSave({
+      uiStyle: next.uiStyle,
+      uiBackdrop: next.uiBackdrop,
+      uiGlassFrost: next.uiGlassFrost,
+      uiBlobbiness: next.uiBlobbiness,
+      uiStoneDepth: next.uiStoneDepth,
+      uiTempleCracks: next.uiTempleCracks,
+      uiAppearanceMap: nextMap,
+    });
+  };
 
   if (!open) return null;
 
@@ -379,6 +531,8 @@ const SettingsDrawerInner: React.FC<SettingsDrawerProps> = ({
         aria-label="Settings"
         role="dialog"
         aria-modal="true"
+        data-refract-lens="card"
+        data-crack-surface="drawer"
         ref={panelRef as React.RefObject<HTMLElement | null>}
       >
         <div className="drawer-head">
@@ -400,6 +554,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerProps> = ({
             <button
               type="button"
               className="icon-act-btn"
+              data-elastic="1"
               onClick={onClose}
               aria-label="Close panel"
             >
@@ -473,41 +628,110 @@ const SettingsDrawerInner: React.FC<SettingsDrawerProps> = ({
             }}
           />
 
-          {/* Upgrade #50: a dark side of the archive. */}
-          <div className="settings-field">
-            <span className="settings-label" id="seg-theme-label">
-              Theme
-            </span>
-            <div
-              className="seg-control"
-              role="group"
-              aria-labelledby="seg-theme-label"
-              onKeyDown={themeKeys.onKeyDown}
-            >
+          {/* Material system + theme: consolidated, mode-aware controls. */}
+          <section className="appearance-section" aria-label="Appearance">
+            <div className="appearance-head">
+              <h3 className="appearance-title">Appearance</h3>
               <button
                 type="button"
-                data-tab-value="firn"
-                aria-pressed={theme === "firn"}
-                tabIndex={theme === "firn" ? 0 : -1}
-                className={theme === "firn" ? "active" : ""}
-                onClick={() => chooseTheme("firn")}
-                style={{ flex: 1 }}
+                className="appearance-reset-btn"
+                disabled={isDefaultAppearance(appearance)}
+                onClick={resetAppearanceLook}
               >
-                <Sun size={12} /> Firn
-              </button>
-              <button
-                type="button"
-                data-tab-value="nocturne"
-                aria-pressed={theme === "nocturne"}
-                tabIndex={theme === "nocturne" ? 0 : -1}
-                className={theme === "nocturne" ? "active" : ""}
-                onClick={() => chooseTheme("nocturne")}
-                style={{ flex: 1 }}
-              >
-                <Moon size={12} /> Nocturne
+                Reset look
               </button>
             </div>
-          </div>
+
+            {/* Upgrade #50: a dark side of the archive. */}
+            <div className="settings-field">
+              <span className="settings-label" id="seg-theme-label">
+                Theme
+              </span>
+              <div
+                className="seg-control"
+                role="group"
+                aria-labelledby="seg-theme-label"
+                onKeyDown={themeKeys.onKeyDown}
+              >
+                <button
+                  type="button"
+                  data-tab-value="firn"
+                  aria-pressed={theme === "firn"}
+                  tabIndex={theme === "firn" ? 0 : -1}
+                  className={theme === "firn" ? "active" : ""}
+                  onClick={() => chooseTheme("firn")}
+                  style={{ flex: 1 }}
+                >
+                  <Sun size={12} /> Firn
+                </button>
+                <button
+                  type="button"
+                  data-tab-value="nocturne"
+                  aria-pressed={theme === "nocturne"}
+                  tabIndex={theme === "nocturne" ? 0 : -1}
+                  className={theme === "nocturne" ? "active" : ""}
+                  onClick={() => chooseTheme("nocturne")}
+                  style={{ flex: 1 }}
+                >
+                  <Moon size={12} /> Nocturne
+                </button>
+              </div>
+            </div>
+
+            <SegRow
+              label="Interface style"
+              current={appearance.uiStyle}
+              options={APPEARANCE_STYLE_OPTIONS}
+              onChange={(next) =>
+                updateAppearance({ uiStyle: next as UiStyle })
+              }
+            />
+
+            <AppearanceSlider
+              id="appearance-backdrop"
+              label="Backdrop atmosphere"
+              value={appearance.uiBackdrop}
+              onChange={(next) => updateAppearance({ uiBackdrop: next })}
+            />
+
+            {(appearance.uiStyle === "hybrid" ||
+              appearance.uiStyle === "glass") && (
+              <>
+                <AppearanceSlider
+                  id="appearance-glass-frost"
+                  label="Glass opacity & frost"
+                  value={appearance.uiGlassFrost}
+                  onChange={(next) => updateAppearance({ uiGlassFrost: next })}
+                />
+                <AppearanceSlider
+                  id="appearance-blobbiness"
+                  label="Elastic blobbiness"
+                  value={appearance.uiBlobbiness}
+                  onChange={(next) => updateAppearance({ uiBlobbiness: next })}
+                />
+              </>
+            )}
+
+            {(appearance.uiStyle === "hybrid" ||
+              appearance.uiStyle === "relic") && (
+              <>
+                <AppearanceSlider
+                  id="appearance-stone-depth"
+                  label="Carved ditch depth"
+                  value={appearance.uiStoneDepth}
+                  onChange={(next) => updateAppearance({ uiStoneDepth: next })}
+                />
+                <AppearanceSlider
+                  id="appearance-temple-cracks"
+                  label="Temple cracks & texture"
+                  value={appearance.uiTempleCracks}
+                  onChange={(next) =>
+                    updateAppearance({ uiTempleCracks: next })
+                  }
+                />
+              </>
+            )}
+          </section>
 
           <SegRow
             label="Default anime audio"

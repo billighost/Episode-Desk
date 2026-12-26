@@ -1356,6 +1356,7 @@ export function createDeskServer({
       getPrefs: () => (typeof queue.currentPreferences === "function" ? queue.currentPreferences() : queue.snapshot().preferences),
       getLibraryFolder: () =>
         typeof queue.libraryFolder === "function" ? queue.libraryFolder() : queue.snapshot().folder,
+      setPrefs: (patch) => queue.preferences(patch),
       cacheDir: catalogCacheFile ? path.dirname(catalogCacheFile) : null,
       port: Number(prefs.theaterPort) || 0,
     });

@@ -108,6 +108,32 @@ export interface LibraryEntry {
   ended: number;
 }
 
+export type UiStyle = "hybrid" | "glass" | "relic";
+export type UiTheme = "firn" | "nocturne";
+
+/** Slider settings owned by the desk for one theme. */
+export interface StyleAppearanceSettings {
+  uiBackdrop: number;
+  uiGlassFrost: number;
+  uiBlobbiness: number;
+  uiStoneDepth: number;
+  uiTempleCracks: number;
+}
+
+/** Desk-owned slider settings for each theme (Firn / Nocturne). */
+export type UiAppearanceMap = Record<UiTheme, StyleAppearanceSettings>;
+
+/** Separate material appearance persisted for the LAN / Wi-Fi theater. */
+export interface TheaterAppearance {
+  uiStyle: UiStyle;
+  theme: UiTheme;
+  uiBackdrop: number;
+  uiGlassFrost: number;
+  uiBlobbiness: number;
+  uiStoneDepth: number;
+  uiTempleCracks: number;
+}
+
 export interface DeskPreferences {
   browserMode: BrowserMode;
   quality: AnimeVideoQuality;
@@ -128,6 +154,24 @@ export interface DeskPreferences {
   theaterFolders?: string[];
   /** Theater kiosk auto-lock after inactivity, in minutes (0 = off). */
   theaterIdleLockMin?: number;
+  /** Material system: Relic & Glass (default), pure Liquid Glass, or Temple Stone. */
+  uiStyle: UiStyle;
+  /** Backdrop atmosphere richness 0–100. */
+  uiBackdrop: number;
+  /** Glass opacity & frost macro control 0–100. */
+  uiGlassFrost: number;
+  /** Elastic blobbiness macro control 0–100. */
+  uiBlobbiness: number;
+  /** Carved ditch depth macro control 0–100. */
+  uiStoneDepth: number;
+  /** Temple cracks & texture macro control 0–100. */
+  uiTempleCracks: number;
+  /** Desk-owned slider settings for each theme × interface-style combo. */
+  uiAppearanceMap?: UiAppearanceMap;
+  /** Desk theme persisted on the server so the Theater can seed from it. */
+  uiTheme: UiTheme;
+  /** The Theater's own appearance (separate from the desk's). */
+  theaterAppearance?: TheaterAppearance | null;
 }
 
 export interface DeskSnapshot {

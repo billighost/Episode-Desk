@@ -17,6 +17,11 @@ import { brotliCompress, constants, gzip } from "node:zlib";
 import { promisify } from "node:util";
 import { detectFfmpeg } from "../save-video.mjs";
 import {
+  effectiveTheaterAppearance,
+  sanitizeAppearanceMap,
+  sanitizeTheaterAppearance,
+} from "../queue.mjs";
+import {
   buildRoots,
   classifyFile,
   collectFolderFiles,
@@ -1111,6 +1116,7 @@ function contentDispositionAttachment(name) {
  */
 export async function startTheater({
   getPrefs,
+  setPrefs,
   getLibraryFolder,
   cacheDir,
   pin: initialPin,
@@ -1118,6 +1124,8 @@ export async function startTheater({
   port: preferredPort = 0,
 }) {
   let pin = initialPin || randomPin();
+  // Used only when the caller did not provide a persistence hook.
+  let fallbackTheaterAppearance = null;
   // token -> { expiresAt, id, ip, device, createdAt, lastSeenAt }
   const sessions = new Map();
   // Lockout state is per client IP so one misbehaving device cannot lock the
@@ -1190,6 +1198,26 @@ export async function startTheater({
 
   function prefsNow() {
     return (typeof getPrefs === "function" ? getPrefs() : {}) || {};
+  }
+
+  function appearanceNow() {
+    const prefs = prefsNow();
+    // The desk owns every theme/style's slider settings. The theater only
+    // picks which theme + style to wear; merged settings always come from the
+    // desk's map so the theater can never drift from the desk's look.
+    const map = sanitizeAppearanceMap(prefs.uiAppearanceMap, prefs);
+    const desk = effectiveTheaterAppearance(prefs);
+    const own = sanitizeTheaterAppearance(
+      prefs.theaterAppearance ?? fallbackTheaterAppearance,
+    );
+    const uiStyle = own?.uiStyle || desk.uiStyle;
+    const theme = own?.theme || desk.theme;
+    const appearance = { uiStyle, theme, ...map[theme] };
+    return {
+      appearance,
+      appearanceByTheme: map,
+      theaterAppearance: own ? { uiStyle: own.uiStyle, theme: own.theme } : null,
+    };
   }
 
   function idleLockMinutes() {
@@ -1450,6 +1478,7 @@ export async function startTheater({
           locked,
           retryAfterMs: locked ? st.lockedUntil - Date.now() : 0,
           idleLockMin: idleLockMinutes(),
+          ...appearanceNow(),
         });
       }
       if (req.method === "POST" && p === "/api/login") {
@@ -1529,6 +1558,38 @@ export async function startTheater({
           return res.end(JSON.stringify({ ok, current: true }));
         }
         return send(res, 200, { ok, current: false });
+      }
+
+      // --- Theater appearance (theme + style choice; settings come from desk) ---
+      if (req.method === "GET" && p === "/api/appearance") {
+        return send(res, 200, appearanceNow());
+      }
+      if (req.method === "POST" && p === "/api/appearance") {
+        if (!csrfOk(req)) return send(res, 403, { error: "Use the theater page on your local network." });
+        const body = await readJson(req);
+        if (!body || typeof body !== "object") return send(res, 400, { error: "Send a JSON body." });
+        const choice = sanitizeTheaterAppearance(body.appearance ?? body);
+        if (!choice) return send(res, 400, { error: "Send appearance settings." });
+        const prefs = prefsNow();
+        const map = sanitizeAppearanceMap(prefs.uiAppearanceMap, prefs);
+        // Persist the chosen theme/style, but always pair it with the desk's
+        // settings for that combination.
+        const clean = sanitizeTheaterAppearance({
+          uiStyle: choice.uiStyle,
+          theme: choice.theme,
+          ...map[choice.theme],
+        });
+        if (typeof setPrefs === "function") {
+          setPrefs({ theaterAppearance: clean });
+        } else {
+          fallbackTheaterAppearance = clean;
+        }
+        return send(res, 200, {
+          ok: true,
+          appearance: clean,
+          appearanceByTheme: map,
+          theaterAppearance: { uiStyle: clean.uiStyle, theme: clean.theme },
+        });
       }
 
       // --- Library API ---
@@ -2060,6 +2121,11 @@ export async function startTheater({
     "ui.js",
     "resume.js",
     "theater.css",
+    "materials.css",
+    "appearance.js",
+    "optical.js",
+    "cracks.js",
+    "elastic.js",
     "pdf-viewer.js",
     "pdf-viewer.css",
     "sw.js",

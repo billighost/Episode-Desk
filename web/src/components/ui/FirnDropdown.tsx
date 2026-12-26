@@ -143,6 +143,9 @@ export function FirnSelect<T extends string = string>({
       <button
         type="button"
         className={`firn-dropdown-trigger variant-${variant} ${open ? "open" : ""}`}
+        data-elastic="1"
+        data-refract-lens="pill"
+        data-refract-only="glass"
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -176,6 +179,8 @@ export function FirnSelect<T extends string = string>({
           className={`firn-dropdown-menu align-${align} ${
             flip.horizontal ? "flip-horizontal" : ""
           } ${flip.vertical ? "flip-vertical" : ""}`}
+          data-refract-lens="card"
+          data-crack-surface="plaque"
         >
           {options.map((opt, idx) => {
             const active = opt.value === value;
@@ -302,6 +307,9 @@ export const FirnMultiSelect: React.FC<FirnMultiSelectProps> = ({
       <button
         type="button"
         className={`firn-dropdown-trigger variant-default ${open ? "open" : ""}`}
+        data-elastic="1"
+        data-refract-lens="pill"
+        data-refract-only="glass"
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -348,6 +356,8 @@ export const FirnMultiSelect: React.FC<FirnMultiSelectProps> = ({
           className={`firn-dropdown-menu align-${align} multi ${
             flip.horizontal ? "flip-horizontal" : ""
           } ${flip.vertical ? "flip-vertical" : ""}`}
+          data-refract-lens="card"
+          data-crack-surface="plaque"
           onKeyDown={(e) => {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
@@ -435,6 +445,8 @@ export const FirnMultiSelect: React.FC<FirnMultiSelectProps> = ({
               <button
                 type="button"
                 className="firn-btn-primary"
+                data-elastic="1"
+                data-refract-lens="pill"
                 disabled={footerAction.disabled}
                 onClick={() => {
                   footerAction.onClick();

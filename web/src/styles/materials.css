@@ -1,0 +1,1981 @@
+/* ============================================================================
+   EPISODE DESK MATERIAL SYSTEMS — OPTICAL LIQUID GLASS,
+   CARVED DITCH REALISM & ABANDONED TEMPLE STONE
+   Loaded after upgrades.css. Root selectors: data-ui-style + data-theme.
+   ============================================================================ */
+
+:root {
+  /* Live tunables (applyAppearance writes these on <html> at boot). */
+  --refract-scale: 28;
+  --dispersion: 5.5;
+  --frost-blur: 3.5px;
+  --specular-intensity: 0.92;
+  --caustic-intensity: 0.6;
+  --glass-tint-alpha: 0.18;
+  --elastic-gain: 0.6;
+  --spring-stiffness: 230;
+  --spring-damping: 15;
+  --ditch-depth: 8.5px;
+  --ditch-moat: 6.25px;
+  --cap-skirt: 5.25px;
+  --crack-density: 0.55;
+  --crack-relief: 0.55;
+  --stone-grain: 0.55;
+  --moss-vein: 0.55;
+  --backdrop-atmo: 0.65;
+
+  --light-angle: 132deg;
+  --light-dx: 1.15px;
+  --light-dy: 1.25px;
+  --celadon-rgb: 31, 102, 94;
+  --amber-rgb: 184, 98, 54;
+
+  /* Liquid Glass material tokens (Firn daylight). */
+  --glass-fill: rgba(252, 250, 245, var(--glass-tint-alpha));
+  --glass-fill-strong: rgba(250, 247, 240, 0.34);
+  --glass-overlay-fill: rgba(250, 247, 240, calc(var(--glass-tint-alpha) + 0.34));
+  --glass-rim-bright: rgba(255, 255, 255, 0.96);
+  --glass-rim-secondary: rgba(31, 102, 94, 0.32);
+  --glass-inner-glow: rgba(255, 255, 255, 0.72);
+  --glass-inner-shade: rgba(24, 32, 29, 0.1);
+  --glass-shadow: 0 18px 38px -12px rgba(20, 30, 27, 0.22), 0 4px 12px rgba(20, 30, 27, 0.09);
+  --glass-caustic: rgba(31, 102, 94, 0.26);
+  --glass-caustic-warm: rgba(255, 248, 226, 0.75);
+  --glass-ink: #121917;
+  --btn-primary-grad: linear-gradient(145deg, #2a7a70 0%, #1f665e 100%);
+
+  /* Carved Ditch & Stone Keycap tokens (Firn sun-bleached limestone). */
+  --bg-ditch-floor: #c4bba9;
+  --bg-ditch-wall: #b5ab97;
+  --ditch-ao-strong: rgba(22, 28, 25, 0.34);
+  --ditch-ao-soft: rgba(22, 28, 25, 0.16);
+  --ditch-lip-light: rgba(255, 253, 249, 0.92);
+  --ditch-upper-cut: #968c78;
+
+  --stone-slab: #ece7de;
+  --stone-slab-hi: #f9f6f0;
+  --stone-slab-lo: #d6cebf;
+  --cap-face-top: #faf7f1;
+  --cap-face-bot: #ebe5d9;
+  --cap-skirt-1: #cdc5b5;
+  --cap-skirt-2: #b8af9d;
+  --cap-skirt-3: #9e9482;
+  --cap-bevel-hi: rgba(255, 255, 255, 0.95);
+  --cap-bevel-lo: rgba(35, 42, 38, 0.16);
+  --stone-placeholder-ink: #39433f;
+
+  /* Temple Wall Crack tokens (Firn). */
+  --crack-core: rgba(32, 38, 34, 0.72);
+  --crack-deep: rgba(18, 23, 20, 0.88);
+  --crack-lip: rgba(255, 254, 250, 0.88);
+  --crack-vein: rgba(31, 102, 94, 0.52);
+  --crack-chip: rgba(42, 48, 44, 0.24);
+  --stone-filter-blend: multiply;
+  --stone-filter-opacity: 0.13;
+}
+
+:root[data-theme="nocturne"] {
+  --celadon-rgb: 111, 179, 168;
+  --amber-rgb: 229, 169, 108;
+
+  /* Liquid Glass material tokens (Nocturne moonlit prism). */
+  --glass-fill: rgba(26, 35, 39, calc(var(--glass-tint-alpha) + 0.12));
+  --glass-fill-strong: rgba(24, 32, 36, 0.48);
+  --glass-overlay-fill: rgba(24, 32, 36, calc(var(--glass-tint-alpha) + 0.48));
+  --glass-rim-bright: rgba(226, 248, 243, 0.78);
+  --glass-rim-secondary: rgba(111, 179, 168, 0.42);
+  --glass-inner-glow: rgba(215, 245, 238, 0.24);
+  --glass-inner-shade: rgba(0, 0, 0, 0.42);
+  --glass-shadow: 0 22px 46px -12px rgba(0, 0, 0, 0.72), 0 4px 14px rgba(0, 0, 0, 0.48);
+  --glass-caustic: rgba(111, 179, 168, 0.32);
+  --glass-caustic-warm: rgba(138, 214, 200, 0.22);
+  --glass-ink: #f0f4f2;
+  --btn-primary-grad: linear-gradient(145deg, #6fb3a8 0%, #8ac6bb 100%);
+
+  /* Carved Ditch & Stone Keycap tokens (Nocturne basalt monolith). */
+  --bg-ditch-floor: #0b0e10;
+  --bg-ditch-wall: #07090a;
+  --ditch-ao-strong: rgba(0, 0, 0, 0.82);
+  --ditch-ao-soft: rgba(0, 0, 0, 0.54);
+  --ditch-lip-light: rgba(205, 226, 222, 0.16);
+  --ditch-upper-cut: #050708;
+
+  --stone-slab: #1c2225;
+  --stone-slab-hi: #262e32;
+  --stone-slab-lo: #121618;
+  --cap-face-top: #273035;
+  --cap-face-bot: #1d2428;
+  --cap-skirt-1: #161b1e;
+  --cap-skirt-2: #101417;
+  --cap-skirt-3: #090c0e;
+  --cap-bevel-hi: rgba(225, 242, 238, 0.18);
+  --cap-bevel-lo: rgba(0, 0, 0, 0.62);
+  --stone-placeholder-ink: #b6c1bc;
+
+  /* Temple Wall Crack tokens (Nocturne basalt + glowing mineral fissures). */
+  --crack-core: rgba(3, 5, 6, 0.92);
+  --crack-deep: rgba(0, 0, 0, 0.98);
+  --crack-lip: rgba(206, 228, 224, 0.24);
+  --crack-vein: rgba(111, 179, 168, 0.62);
+  --crack-chip: rgba(0, 0, 0, 0.56);
+  --stone-filter-blend: soft-light;
+  --stone-filter-opacity: 0.22;
+}
+
+/* ============================================================================
+   AMBIENT REFRACTABLE BACKDROP & ATMOSPHERE
+   ============================================================================ */
+.firn-atmo-layer {
+  position: fixed;
+  inset: -8%;
+  z-index: 1;
+  pointer-events: none;
+  opacity: calc(var(--backdrop-atmo) * 0.88);
+  background-image:
+    radial-gradient(ellipse 56% 44% at 14% 10%, rgba(var(--celadon-rgb), 0.22), transparent 70%),
+    radial-gradient(ellipse 48% 42% at 88% 18%, rgba(var(--amber-rgb), 0.16), transparent 70%),
+    radial-gradient(ellipse 60% 52% at 52% 96%, rgba(43, 88, 118, 0.15), transparent 72%),
+    repeating-radial-gradient(circle at 22% 28%, transparent 0 38px, rgba(var(--celadon-rgb), 0.06) 39px 40px, transparent 41px 78px);
+  filter: blur(0.4px) saturate(112%);
+  transition: opacity 0.25s ease;
+  animation: firnAtmoDrift 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.firn-atmo-layer.is-paused {
+  animation-play-state: paused;
+}
+
+:root[data-theme="nocturne"] .firn-atmo-layer {
+  background-image:
+    radial-gradient(ellipse 56% 44% at 14% 10%, rgba(var(--celadon-rgb), 0.2), transparent 70%),
+    radial-gradient(ellipse 48% 42% at 88% 18%, rgba(var(--amber-rgb), 0.12), transparent 70%),
+    radial-gradient(ellipse 60% 52% at 52% 96%, rgba(64, 126, 168, 0.18), transparent 72%),
+    repeating-radial-gradient(circle at 22% 28%, transparent 0 38px, rgba(var(--celadon-rgb), 0.075) 39px 40px, transparent 41px 78px);
+  mix-blend-mode: screen;
+}
+
+@keyframes firnAtmoDrift {
+  0% { transform: translate3d(-14px, -8px, 0) scale(1.02); }
+  100% { transform: translate3d(16px, 10px, 0) scale(1.05); }
+}
+
+.firn-grain-layer {
+  opacity: calc(0.02 + var(--backdrop-atmo) * 0.05);
+}
+
+.firn-saltation-canvas {
+  opacity: calc(0.2 + var(--backdrop-atmo) * 0.75);
+}
+
+/* ============================================================================
+   PROCEDURAL TEMPLE CRACKS & STONE GRAIN LAYERS
+   ============================================================================ */
+[data-crack-surface] {
+  isolation: isolate;
+}
+
+.firn-anime-card,
+.continue-card,
+.series-banner,
+.episode-matrix-wrap,
+.q-row,
+.library-group,
+.notice-slab,
+.episode-snapshot-row {
+  position: relative;
+}
+
+.epdesk-crack-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
+  display: block;
+}
+
+:root[data-ui-style="glass"] .epdesk-crack-layer,
+:root[data-ui-style="hybrid"] .side-drawer > .epdesk-crack-layer,
+:root[data-ui-style="hybrid"] .selection-dock > .epdesk-crack-layer,
+:root[data-ui-style="hybrid"] .shortcut-sheet > .epdesk-crack-layer,
+:root[data-ui-style="hybrid"] .theater-nav-pop > .epdesk-crack-layer,
+:root[data-ui-style="hybrid"] .firn-dropdown-menu > .epdesk-crack-layer,
+:root[data-ui-style="hybrid"] .theater-modal > .epdesk-crack-layer,
+:root[data-ui-style="hybrid"] .firn-navbar > .epdesk-crack-layer {
+  display: none !important;
+}
+
+/* ============================================================================
+   OPTICAL LIQUID GLASS SURFACES
+   ============================================================================ */
+:root[data-ui-style="hybrid"] :is(
+  .firn-navbar.scrolled,
+  .nav-search-box,
+  .hero-search-shell,
+  .hero-suggest-panel,
+  .theater-nav-pop,
+  .firn-dropdown-menu,
+  .dock-options-popover,
+  .selection-dock,
+  .firn-btn-primary,
+  .side-drawer,
+  .shortcut-sheet,
+  .theater-modal,
+  .firn-toast
+),
+:root[data-ui-style="glass"] :is(
+  .lg-surface,
+  .firn-navbar,
+  .provider-rail,
+  .nav-search-box,
+  .hero-search-shell,
+  .hero-suggest-panel,
+  .theater-nav-pop,
+  .firn-dropdown-menu,
+  .firn-dropdown-trigger,
+  .dock-options-popover,
+  .selection-dock,
+  .firn-btn-primary,
+  .firn-btn-ghost,
+  .icon-act-btn,
+  .drawer-pause-pill,
+  .side-drawer,
+  .shortcut-sheet,
+  .theater-modal,
+  .firn-toast,
+  .firn-anime-card,
+  .continue-card,
+  .series-banner,
+  .episode-matrix-wrap,
+  .ep-tile:not(.is-unaired),
+  .q-row,
+  .library-group,
+  .notice-slab,
+  .episode-snapshot-row,
+  .episode-snapshot-preview-card,
+  .page-chit,
+  .season-pill,
+  .genre-pill,
+  .queue-trigger-btn,
+  .settings-icon-btn,
+  .theater-nav-btn,
+  .back-button,
+  .queue-metric-cell,
+  .range-hollow-input,
+  .firn-dropdown-trigger.variant-hollow
+) {
+  background: var(--glass-fill);
+  color: var(--glass-ink);
+  backdrop-filter: blur(var(--frost-blur)) saturate(175%);
+  -webkit-backdrop-filter: blur(var(--frost-blur)) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, calc(0.42 * var(--specular-intensity)));
+  box-shadow:
+    inset var(--light-dx) var(--light-dy) 1.5px rgba(255, 255, 255, calc(0.88 * var(--specular-intensity))),
+    inset calc(var(--light-dx) * -0.9) calc(var(--light-dy) * -0.9) 2px var(--glass-rim-secondary),
+    inset 0 8px 18px -8px var(--glass-inner-glow),
+    inset 0 -8px 16px -8px var(--glass-inner-shade),
+    0 14px 32px -10px rgba(12, 20, 18, 0.28),
+    calc(var(--light-dx) * 4) calc(var(--light-dy) * 5 + 6px) 22px -4px rgba(var(--celadon-rgb), calc(0.45 * var(--caustic-intensity))),
+    calc(var(--light-dx) * 2) calc(var(--light-dy) * 3 + 3px) 10px -3px var(--glass-caustic-warm);
+}
+
+/* Overlay / chrome surfaces need a denser fill so text stays AA-readable. */
+:root[data-ui-style="hybrid"] :is(
+  .firn-navbar.scrolled,
+  .nav-search-box,
+  .hero-search-shell,
+  .hero-suggest-panel,
+  .theater-nav-pop,
+  .firn-dropdown-menu,
+  .dock-options-popover,
+  .selection-dock,
+  .side-drawer,
+  .shortcut-sheet,
+  .theater-modal,
+  .firn-toast
+),
+:root[data-ui-style="glass"] :is(
+  .firn-navbar,
+  .provider-rail,
+  .nav-search-box,
+  .hero-search-shell,
+  .hero-suggest-panel,
+  .theater-nav-pop,
+  .firn-dropdown-menu,
+  .dock-options-popover,
+  .selection-dock,
+  .side-drawer,
+  .shortcut-sheet,
+  .theater-modal,
+  .firn-toast,
+  .range-hollow-input
+) {
+  background: var(--glass-overlay-fill);
+}
+
+/* Static surfaces need a positioning context for their Fresnel pseudo-elements.
+   Absolutely-positioned popovers/menus are intentionally excluded: they are
+   already positioning contexts and must keep their overlay placement. */
+:root[data-ui-style="hybrid"] :is(
+  .nav-search-box,
+  .hero-search-shell,
+  .firn-btn-primary,
+  .theater-modal
+),
+:root[data-ui-style="glass"] :is(
+  .provider-rail,
+  .nav-search-box,
+  .hero-search-shell,
+  .firn-dropdown-trigger,
+  .firn-btn-primary,
+  .firn-btn-ghost,
+  .icon-act-btn,
+  .drawer-pause-pill,
+  .theater-modal,
+  .firn-anime-card,
+  .continue-card,
+  .series-banner,
+  .episode-matrix-wrap,
+  .q-row,
+  .library-group,
+  .notice-slab,
+  .episode-snapshot-row,
+  .episode-snapshot-preview-card,
+  .page-chit,
+  .season-pill,
+  .genre-pill,
+  .queue-trigger-btn,
+  .settings-icon-btn,
+  .theater-nav-btn,
+  .back-button,
+  .queue-metric-cell,
+  .range-hollow-input,
+  .firn-dropdown-trigger.variant-hollow
+) {
+  position: relative;
+}
+
+/* Directional Fresnel rim + cursor sheen. */
+:root[data-ui-style="hybrid"] :is(
+  .firn-navbar.scrolled,
+  .nav-search-box,
+  .hero-search-shell,
+  .hero-suggest-panel,
+  .firn-dropdown-menu,
+  .dock-options-popover,
+  .selection-dock,
+  .firn-btn-primary,
+  .side-drawer,
+  .shortcut-sheet,
+  .theater-modal,
+  .firn-toast
+)::before,
+:root[data-ui-style="glass"] :is(
+  .lg-surface,
+  .firn-navbar,
+  .provider-rail,
+  .nav-search-box,
+  .hero-search-shell,
+  .hero-suggest-panel,
+  .firn-dropdown-menu,
+  .firn-dropdown-trigger,
+  .dock-options-popover,
+  .selection-dock,
+  .firn-btn-primary,
+  .firn-btn-ghost,
+  .icon-act-btn,
+  .drawer-pause-pill,
+  .side-drawer,
+  .shortcut-sheet,
+  .theater-modal,
+  .firn-toast,
+  .firn-anime-card,
+  .continue-card,
+  .series-banner,
+  .episode-matrix-wrap,
+  .ep-tile:not(.is-unaired),
+  .q-row,
+  .library-group,
+  .notice-slab,
+  .episode-snapshot-row,
+  .episode-snapshot-preview-card,
+  .page-chit,
+  .season-pill,
+  .genre-pill,
+  .queue-trigger-btn,
+  .settings-icon-btn,
+  .theater-nav-btn,
+  .back-button,
+  .queue-metric-cell,
+  .range-hollow-input,
+  .firn-dropdown-trigger.variant-hollow
+)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.35px;
+  pointer-events: none;
+  opacity: var(--specular-intensity);
+  background: linear-gradient(
+    var(--light-angle),
+    var(--glass-rim-bright) 0%,
+    rgba(255, 255, 255, 0.22) 34%,
+    rgba(var(--celadon-rgb), 0.35) 68%,
+    rgba(255, 255, 255, 0.78) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  z-index: 3;
+}
+
+/* Theater popover keeps ::before as its hover bridge; ::after carries the rim. */
+:root[data-ui-style="hybrid"] .theater-nav-pop::after,
+:root[data-ui-style="glass"] .theater-nav-pop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.35px;
+  pointer-events: none;
+  opacity: var(--specular-intensity);
+  background: linear-gradient(
+    var(--light-angle),
+    var(--glass-rim-bright) 0%,
+    rgba(255, 255, 255, 0.22) 34%,
+    rgba(var(--celadon-rgb), 0.35) 68%,
+    rgba(255, 255, 255, 0.78) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  z-index: 3;
+}
+
+:root[data-ui-style="hybrid"] :is(
+  .firn-navbar.scrolled,
+  .nav-search-box,
+  .hero-search-shell,
+  .hero-suggest-panel,
+  .theater-nav-pop,
+  .firn-dropdown-menu,
+  .dock-options-popover,
+  .selection-dock,
+  .firn-btn-primary,
+  .side-drawer,
+  .shortcut-sheet,
+  .theater-modal,
+  .firn-toast
+)::after,
+:root[data-ui-style="glass"] :is(
+  .lg-surface,
+  .firn-navbar,
+  .provider-rail,
+  .nav-search-box,
+  .hero-search-shell,
+  .hero-suggest-panel,
+  .firn-dropdown-menu,
+  .firn-dropdown-trigger,
+  .dock-options-popover,
+  .selection-dock,
+  .firn-btn-primary,
+  .firn-btn-ghost,
+  .icon-act-btn,
+  .drawer-pause-pill,
+  .side-drawer,
+  .shortcut-sheet,
+  .theater-modal,
+  .firn-toast,
+  .firn-anime-card,
+  .continue-card,
+  .series-banner,
+  .episode-matrix-wrap,
+  .ep-tile:not(.is-unaired),
+  .q-row,
+  .library-group,
+  .notice-slab,
+  .episode-snapshot-row,
+  .episode-snapshot-preview-card,
+  .page-chit,
+  .season-pill,
+  .genre-pill,
+  .queue-trigger-btn,
+  .settings-icon-btn,
+  .theater-nav-btn,
+  .back-button,
+  .queue-metric-cell,
+  .range-hollow-input,
+  .firn-dropdown-trigger.variant-hollow
+)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: calc(0.55 * var(--specular-intensity));
+  background: radial-gradient(
+    130px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.08) 42%,
+    transparent 72%
+  );
+  transition: opacity 0.2s ease;
+  z-index: 2;
+}
+
+:root[data-theme="nocturne"][data-ui-style="hybrid"] :is(
+  .firn-navbar.scrolled,
+  .nav-search-box,
+  .hero-search-shell,
+  .hero-suggest-panel,
+  .theater-nav-pop,
+  .firn-dropdown-menu,
+  .dock-options-popover,
+  .selection-dock,
+  .firn-btn-primary,
+  .side-drawer,
+  .shortcut-sheet,
+  .theater-modal,
+  .firn-toast
+)::after,
+:root[data-theme="nocturne"][data-ui-style="glass"] :is(
+  .firn-navbar,
+  .provider-rail,
+  .nav-search-box,
+  .hero-search-shell,
+  .hero-suggest-panel,
+  .firn-dropdown-menu,
+  .dock-options-popover,
+  .selection-dock,
+  .firn-btn-primary,
+  .firn-btn-ghost,
+  .icon-act-btn,
+  .drawer-pause-pill,
+  .side-drawer,
+  .shortcut-sheet,
+  .theater-modal,
+  .firn-toast,
+  .firn-anime-card,
+  .continue-card,
+  .series-banner,
+  .episode-matrix-wrap,
+  .ep-tile:not(.is-unaired),
+  .q-row,
+  .library-group,
+  .notice-slab,
+  .episode-snapshot-row,
+  .episode-snapshot-preview-card,
+  .page-chit,
+  .season-pill,
+  .genre-pill,
+  .queue-trigger-btn,
+  .settings-icon-btn,
+  .theater-nav-btn,
+  .back-button,
+  .queue-metric-cell,
+  .range-hollow-input,
+  .firn-dropdown-trigger.variant-hollow
+)::after {
+  background: radial-gradient(
+    140px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(195, 245, 236, 0.26) 0%,
+    rgba(111, 179, 168, 0.07) 44%,
+    transparent 74%
+  );
+}
+
+/* ---- Glass mode geometry & component refinements ---- */
+:root[data-ui-style="hybrid"] :is(.hero-search-shell, .nav-search-box),
+:root[data-ui-style="glass"] :is(.hero-search-shell, .nav-search-box) {
+  border-radius: 999px;
+}
+
+:root[data-ui-style="hybrid"] .firn-navbar.scrolled,
+:root[data-ui-style="glass"] .firn-navbar {
+  border-radius: 0 0 18px 18px;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+}
+
+:root[data-ui-style="hybrid"] :is(.theater-nav-pop, .firn-dropdown-menu, .dock-options-popover, .hero-suggest-panel, .selection-dock),
+:root[data-ui-style="glass"] :is(.theater-nav-pop, .firn-dropdown-menu, .dock-options-popover, .hero-suggest-panel, .selection-dock, .shortcut-sheet, .theater-modal) {
+  border-radius: 18px;
+}
+
+:root[data-ui-style="hybrid"] .side-drawer,
+:root[data-ui-style="glass"] .side-drawer {
+  border-radius: 22px 0 0 22px;
+  border-right: 0;
+  box-shadow:
+    inset var(--light-dx) var(--light-dy) 1.5px rgba(255, 255, 255, calc(0.88 * var(--specular-intensity))),
+    -18px 0 46px -18px rgba(0, 0, 0, 0.34);
+}
+
+:root[data-ui-style="hybrid"] .firn-toast,
+:root[data-ui-style="glass"] .firn-toast {
+  border-radius: 999px;
+  padding: 10px 18px;
+}
+
+:root[data-ui-style="hybrid"] .firn-btn-primary,
+:root[data-ui-style="glass"] .firn-btn-primary {
+  background: var(--btn-primary-grad);
+  color: var(--ink-on-accent);
+  border-color: rgba(255, 255, 255, 0.42);
+  border-radius: 999px;
+  font-weight: 650;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+
+:root[data-theme="nocturne"][data-ui-style="hybrid"] .firn-btn-primary,
+:root[data-theme="nocturne"][data-ui-style="glass"] .firn-btn-primary {
+  text-shadow: none;
+}
+
+:root[data-ui-style="hybrid"] .firn-btn-primary:hover:not(:disabled),
+:root[data-ui-style="glass"] .firn-btn-primary:hover:not(:disabled) {
+  background: var(--btn-primary-grad);
+  color: var(--ink-on-accent);
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+:root[data-ui-style="hybrid"] .firn-toast.error,
+:root[data-ui-style="glass"] .firn-toast.error {
+  background: var(--error-bg);
+  color: var(--error-ink);
+  border-color: var(--error-rule);
+}
+
+:root[data-ui-style="glass"] .provider-rail {
+  border-radius: 999px;
+  padding: 4px;
+  gap: 2px;
+  position: relative;
+}
+
+:root[data-ui-style="glass"] .provider-tab {
+  z-index: 1;
+  height: 34px;
+  border-radius: 999px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--glass-ink);
+  opacity: 0.78;
+  transition: opacity 0.18s ease, color 0.18s ease;
+}
+
+:root[data-ui-style="glass"] .provider-tab:hover:not(.active) {
+  background: transparent;
+  color: var(--glass-ink);
+  opacity: 1;
+}
+
+:root[data-ui-style="glass"] .provider-tab.active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--glass-ink);
+  opacity: 1;
+  font-weight: 700;
+}
+
+:root[data-ui-style="glass"] .provider-tab.active::before {
+  display: none;
+}
+
+.rail-liquid-droplet {
+  display: none;
+}
+
+:root[data-ui-style="glass"] .rail-liquid-droplet {
+  display: block;
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 999px;
+  background: rgba(var(--celadon-rgb), 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.85),
+    inset 0 -2px 5px rgba(var(--celadon-rgb), 0.35),
+    0 4px 14px rgba(var(--celadon-rgb), 0.28);
+  pointer-events: none;
+  z-index: 0;
+  transform-origin: center;
+  will-change: transform, width;
+}
+
+:root[data-theme="nocturne"][data-ui-style="glass"] .rail-liquid-droplet {
+  background: rgba(var(--celadon-rgb), 0.28);
+  border-color: rgba(210, 248, 240, 0.55);
+}
+
+:root[data-ui-style="glass"] :is(
+  .firn-anime-card,
+  .continue-card,
+  .series-banner,
+  .episode-matrix-wrap,
+  .q-row,
+  .library-group,
+  .notice-slab,
+  .episode-snapshot-row,
+  .episode-snapshot-preview-card
+) {
+  border-radius: 18px;
+}
+
+:root[data-ui-style="glass"] .episode-matrix-wrap {
+  padding: 18px;
+}
+
+:root[data-ui-style="glass"] .episode-matrix-grid {
+  gap: 10px;
+}
+
+:root[data-ui-style="glass"] :is(
+  .firn-btn-ghost,
+  .drawer-pause-pill,
+  .page-chit,
+  .season-pill,
+  .genre-pill,
+  .firn-dropdown-trigger,
+  .range-hollow-input,
+  .firn-dropdown-trigger.variant-hollow,
+  .back-button
+) {
+  border-radius: 999px;
+}
+
+:root[data-ui-style="glass"] :is(
+  .icon-act-btn,
+  .settings-icon-btn,
+  .theater-nav-btn
+) {
+  border-radius: 50%;
+}
+
+:root[data-ui-style="glass"] :is(
+  .queue-trigger-btn,
+  .queue-metric-cell,
+  .firn-dropdown-menu,
+  .dock-options-popover,
+  .hero-suggest-panel
+) {
+  border-radius: 16px;
+}
+
+:root[data-ui-style="glass"] .queue-trigger-btn {
+  border-radius: 999px;
+}
+
+:root[data-ui-style="glass"] .provider-tab,
+:root[data-ui-style="glass"] .firn-btn-ghost,
+:root[data-ui-style="glass"] .drawer-pause-pill,
+:root[data-ui-style="glass"] .firn-dropdown-trigger,
+:root[data-ui-style="glass"] .queue-trigger-btn,
+:root[data-ui-style="glass"] .settings-icon-btn,
+:root[data-ui-style="glass"] .theater-nav-btn {
+  color: var(--glass-ink);
+}
+
+:root[data-ui-style="glass"] .firn-dropdown-trigger.variant-hollow {
+  border: 1px solid rgba(255, 255, 255, calc(0.42 * var(--specular-intensity)));
+}
+
+:root[data-ui-style="glass"] .range-hollow-input {
+  border: 1px solid rgba(255, 255, 255, calc(0.42 * var(--specular-intensity)));
+  box-shadow:
+    inset var(--light-dx) var(--light-dy) 1.5px rgba(255, 255, 255, calc(0.88 * var(--specular-intensity))),
+    inset calc(var(--light-dx) * -0.9) calc(var(--light-dy) * -0.9) 2px var(--glass-rim-secondary),
+    inset 0 6px 14px -8px var(--glass-inner-shade),
+    0 10px 24px -12px rgba(12, 20, 18, 0.26);
+}
+
+:root[data-ui-style="glass"] .range-hollow-input:focus-within {
+  background: var(--glass-overlay-fill);
+  border-color: rgba(var(--celadon-rgb), 0.7);
+  box-shadow: 0 0 0 4px var(--celadon-soft), inset 0 4px 12px -6px var(--glass-inner-shade);
+}
+
+:root[data-ui-style="glass"] .seg-control {
+  background: var(--glass-fill-strong);
+  border: 1px solid rgba(255, 255, 255, calc(0.34 * var(--specular-intensity)));
+  border-radius: 999px;
+  padding: 4px;
+  gap: 3px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -4px 10px -6px var(--glass-inner-shade),
+    0 8px 20px -12px rgba(12, 20, 18, 0.24);
+  backdrop-filter: blur(var(--frost-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--frost-blur)) saturate(160%);
+}
+
+:root[data-ui-style="glass"] .seg-control button {
+  border-radius: 999px;
+  color: var(--ink-2);
+  background: transparent;
+  box-shadow: none;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+:root[data-ui-style="glass"] .seg-control button:hover:not(.active):not(:disabled) {
+  background: var(--hover-tint);
+  color: var(--glass-ink);
+}
+
+:root[data-ui-style="glass"] .seg-control button.active {
+  background: linear-gradient(145deg, rgba(var(--celadon-rgb), 0.3), rgba(var(--celadon-rgb), 0.18));
+  color: var(--glass-ink);
+  font-weight: 650;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    inset 0 -2px 5px rgba(var(--celadon-rgb), 0.24),
+    0 3px 10px rgba(var(--celadon-rgb), 0.22);
+}
+
+:root[data-theme="nocturne"][data-ui-style="glass"] .seg-control button.active {
+  color: #f2fbf9;
+}
+
+:root[data-ui-style="glass"] .firn-dropdown-trigger:hover,
+:root[data-ui-style="glass"] .firn-dropdown-trigger.open {
+  background: var(--glass-overlay-fill);
+  border-color: rgba(var(--celadon-rgb), 0.6);
+  color: var(--glass-ink);
+}
+
+:root[data-ui-style="glass"] .firn-dropdown-trigger.open {
+  box-shadow: 0 0 0 3px var(--celadon-soft), inset 0 6px 16px -8px var(--glass-inner-shade);
+}
+
+:root[data-ui-style="glass"] .firn-dropdown-menu {
+  background: var(--glass-overlay-fill);
+}
+
+:root[data-ui-style="glass"] .firn-dropdown-option:hover:not(:disabled),
+:root[data-ui-style="glass"] .firn-dropdown-option.focused:not(:disabled) {
+  background: var(--celadon-soft);
+}
+
+:root[data-ui-style="hybrid"] .hero-suggest-row:hover,
+:root[data-ui-style="glass"] .hero-suggest-row:hover,
+:root[data-ui-style="hybrid"] .hero-suggest-row:focus-visible,
+:root[data-ui-style="glass"] .hero-suggest-row:focus-visible {
+  background: var(--celadon-soft);
+  color: var(--celadon);
+}
+
+:root[data-ui-style="glass"] .firn-anime-card:hover,
+:root[data-ui-style="glass"] .continue-card:hover:not(:disabled):not(.is-static) {
+  background: var(--glass-overlay-fill);
+  border-color: rgba(var(--celadon-rgb), 0.7);
+  box-shadow:
+    inset var(--light-dx) var(--light-dy) 1.5px rgba(255, 255, 255, calc(0.88 * var(--specular-intensity))),
+    inset 0 8px 18px -8px var(--glass-inner-glow),
+    0 22px 42px -14px rgba(12, 20, 18, 0.34),
+    0 0 0 1px rgba(var(--celadon-rgb), 0.24),
+    0 14px 30px -8px rgba(var(--celadon-rgb), calc(0.36 * var(--caustic-intensity)));
+}
+
+:root[data-ui-style="glass"] .ep-tile:not(.is-unaired) {
+  border-radius: 12px;
+  color: var(--glass-ink);
+  border: 1px solid rgba(255, 255, 255, calc(0.4 * var(--specular-intensity)));
+}
+
+:root[data-ui-style="glass"] .ep-tile:not(.is-unaired):hover {
+  background: var(--glass-overlay-fill);
+  border-color: rgba(var(--celadon-rgb), 0.7);
+  color: var(--glass-ink);
+  transform: translateY(-1px);
+}
+
+:root[data-ui-style="glass"] .ep-tile.is-saved:not(.is-selected) {
+  background: color-mix(in srgb, var(--saved-bg) 78%, transparent);
+  border-color: var(--saved-rule);
+  color: var(--saved-ink);
+}
+
+:root[data-ui-style="glass"] .ep-tile.is-missing {
+  background: var(--warn-soft-bg);
+  border-color: var(--warn-soft-rule);
+  color: var(--warn-soft-ink);
+}
+
+:root[data-ui-style="glass"] .ep-tile.is-selected {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--celadon) 88%, #fff 12%), var(--celadon));
+  border-color: var(--celadon);
+  color: var(--ink-on-accent);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.42),
+    0 8px 18px -6px rgba(var(--celadon-rgb), 0.48);
+  transform: translateY(-2px);
+}
+
+:root[data-ui-style="glass"] .ep-tile.is-selected .ep-tile-sub {
+  color: color-mix(in srgb, var(--ink-on-accent) 82%, transparent);
+}
+
+:root[data-ui-style="glass"] .ep-tile.is-unaired {
+  background: transparent;
+  border: 1px dashed var(--rule);
+  box-shadow: none;
+  color: var(--ink-3);
+  transform: none;
+}
+
+/* Focus states stay clearly visible on refractive search shells. */
+:root[data-ui-style="hybrid"] :is(.hero-search-shell, .nav-search-box):focus-within,
+:root[data-ui-style="glass"] :is(.hero-search-shell, .nav-search-box):focus-within {
+  background: var(--glass-overlay-fill);
+  border-color: rgba(var(--celadon-rgb), 0.72);
+  box-shadow:
+    0 0 0 3px var(--celadon-soft),
+    0 14px 30px -12px rgba(12, 20, 18, 0.28);
+}
+
+:root[data-ui-style="glass"] .q-row.status-saved {
+  background: color-mix(in srgb, var(--saved-bg) 76%, transparent);
+  border-color: var(--saved-rule);
+  color: var(--saved-ink);
+}
+
+:root[data-ui-style="glass"] .q-row.status-cancelled {
+  background: color-mix(in srgb, var(--cancelled-bg) 78%, transparent);
+  border-color: var(--cancelled-rule);
+  border-style: dashed;
+  color: var(--cancelled-ink);
+}
+
+:root[data-ui-style="glass"] .q-row.status-error,
+:root[data-ui-style="glass"] .q-row.is-missing-file {
+  background: var(--error-bg);
+  border-color: var(--error-rule);
+  color: var(--error-ink);
+}
+
+:root[data-ui-style="glass"] .q-row.status-running,
+:root[data-ui-style="glass"] .q-row.status-verification,
+:root[data-ui-style="glass"] .q-row.status-importing,
+:root[data-ui-style="glass"] .q-row.status-manual {
+  border-color: rgba(var(--celadon-rgb), 0.75);
+  box-shadow:
+    inset var(--light-dx) var(--light-dy) 1.5px rgba(255, 255, 255, calc(0.88 * var(--specular-intensity))),
+    0 0 0 2px var(--celadon-soft),
+    0 14px 30px -12px rgba(var(--celadon-rgb), 0.34);
+}
+
+:root[data-ui-style="glass"] .episode-snapshot-row.is-selected {
+  background: var(--celadon-soft);
+  border-color: rgba(var(--celadon-rgb), 0.7);
+}
+
+:root[data-ui-style="glass"] .library-group > summary {
+  border-bottom: 1px solid var(--glass-rim-secondary);
+}
+
+:root[data-ui-style="glass"] .library-group .q-row {
+  box-shadow: none;
+  background: var(--glass-fill-strong);
+}
+
+:root[data-ui-style="glass"] .series-banner {
+  padding: 26px;
+}
+
+:root[data-ui-style="glass"] .notice-slab {
+  border-radius: 22px;
+}
+
+:root[data-ui-style="glass"] .queue-trigger-btn:hover,
+:root[data-ui-style="glass"] .queue-trigger-btn.open,
+:root[data-ui-style="glass"] .settings-icon-btn:hover,
+:root[data-ui-style="glass"] .settings-icon-btn.open,
+:root[data-ui-style="glass"] .theater-nav-btn:hover:not(:disabled) {
+  background: var(--glass-overlay-fill);
+  border-color: rgba(var(--celadon-rgb), 0.65);
+  color: var(--glass-ink);
+  box-shadow:
+    inset var(--light-dx) var(--light-dy) 1.5px rgba(255, 255, 255, calc(0.88 * var(--specular-intensity))),
+    0 10px 22px -12px rgba(12, 20, 18, 0.34);
+}
+
+:root[data-ui-style="glass"] .theater-nav-btn.is-on {
+  background: rgba(var(--celadon-rgb), 0.24);
+  border-color: rgba(var(--celadon-rgb), 0.7);
+  color: var(--celadon);
+}
+
+:root[data-ui-style="glass"] .theater-nav-btn.is-on:hover:not(:disabled) {
+  background: rgba(var(--celadon-rgb), 0.3);
+  color: var(--celadon);
+}
+
+:root[data-ui-style="glass"] .settings-icon-btn svg {
+  color: inherit;
+}
+
+:root[data-ui-style="glass"] .page-chit:hover:not(:disabled),
+:root[data-ui-style="glass"] .season-pill:hover:not(.active),
+:root[data-ui-style="glass"] .genre-pill:hover,
+:root[data-ui-style="glass"] .back-button:hover {
+  background: var(--glass-overlay-fill);
+  color: var(--glass-ink);
+}
+
+:root[data-ui-style="glass"] .page-chit.current,
+:root[data-ui-style="glass"] .season-pill.active,
+:root[data-ui-style="glass"] .genre-pill.active {
+  background: linear-gradient(145deg, rgba(var(--celadon-rgb), 0.34), rgba(var(--celadon-rgb), 0.2));
+  border-color: rgba(var(--celadon-rgb), 0.72);
+  color: var(--glass-ink);
+  font-weight: 650;
+}
+
+:root[data-theme="nocturne"][data-ui-style="glass"] .page-chit.current,
+:root[data-theme="nocturne"][data-ui-style="glass"] .season-pill.active,
+:root[data-theme="nocturne"][data-ui-style="glass"] .genre-pill.active {
+  color: #f2fbf9;
+}
+
+:root[data-ui-style="glass"] .queue-metric-cell {
+  border: 1px solid rgba(255, 255, 255, calc(0.32 * var(--specular-intensity)));
+  background: var(--glass-fill);
+  color: var(--glass-ink);
+}
+
+:root[data-ui-style="glass"] .queue-metric-cell.is-active {
+  border-color: rgba(var(--celadon-rgb), 0.72);
+  background: rgba(var(--celadon-rgb), 0.2);
+  color: var(--glass-ink);
+}
+
+:root[data-ui-style="glass"] .theater-pop-copy,
+:root[data-ui-style="glass"] .theater-pop-open {
+  background: var(--glass-fill-strong);
+  border-color: rgba(255, 255, 255, calc(0.38 * var(--specular-intensity)));
+  color: var(--glass-ink);
+}
+
+:root[data-ui-style="glass"] .hero-suggest-chip {
+  background: var(--glass-fill-strong);
+  border-color: rgba(255, 255, 255, calc(0.34 * var(--specular-intensity)));
+  color: var(--glass-ink);
+}
+
+:root[data-ui-style="glass"] .dock-option-row:hover {
+  background: var(--celadon-soft);
+}
+
+:root[data-ui-style="glass"] .range-hollow-input input::placeholder,
+:root[data-ui-style="glass"] :is(.hero-search-shell, .nav-search-box) input::placeholder,
+:root[data-ui-style="hybrid"] :is(.hero-search-shell, .nav-search-box) input::placeholder {
+  color: var(--ink-2);
+}
+
+/* ============================================================================
+   CARVED DITCH REALISM — RECESSED TRENCHES & 3D EXTRUDED KEYCAPS
+   ============================================================================ */
+:root[data-ui-style="hybrid"] :is(.provider-rail, .seg-control, .season-tabs-group, .season-compact),
+:root[data-ui-style="relic"] :is(.provider-rail, .seg-control, .season-tabs-group, .season-compact) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 7px;
+  padding: var(--ditch-moat);
+  padding-bottom: calc(var(--ditch-moat) + var(--cap-skirt) * 0.85);
+  border-radius: 9px;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.045) 0px,
+      rgba(0, 0, 0, 0.045) 2px,
+      transparent 2px,
+      transparent 7px
+    ),
+    linear-gradient(180deg, var(--bg-ditch-wall) 0%, var(--bg-ditch-floor) 38%, var(--bg-hollow-deep) 100%);
+  border: 0;
+  border-top: 2px solid var(--ditch-upper-cut);
+  border-left: 1.5px solid var(--ditch-upper-cut);
+  border-right: 1.5px solid color-mix(in srgb, var(--ditch-upper-cut) 55%, var(--ditch-lip-light));
+  border-bottom: 2px solid var(--ditch-lip-light);
+  box-shadow:
+    inset var(--light-dx) var(--ditch-depth) calc(var(--ditch-depth) * 1.65) var(--ditch-ao-strong),
+    inset 0 2px 3px var(--ditch-ao-strong),
+    inset 0 -2px 4px var(--ditch-ao-soft),
+    0 2px 0 var(--ditch-lip-light);
+}
+
+/* Only the season tab strips wrap (matching their base style); the provider
+   rail and segmented controls stay single-row like the original navbar. */
+:root[data-ui-style="hybrid"] .season-tabs-group,
+:root[data-ui-style="relic"] .season-tabs-group {
+  flex-wrap: wrap;
+}
+
+:root[data-ui-style="hybrid"] :is(.provider-rail, .seg-control),
+:root[data-ui-style="relic"] :is(.provider-rail, .seg-control) {
+  flex-wrap: nowrap;
+}
+
+/* Narrow screens: keep the carved rail compact so it fits the 68px navbar row
+   and scrolls horizontally instead of wrapping into a tall stack. */
+@media (max-width: 560px) {
+  :root[data-ui-style="hybrid"] .provider-rail,
+  :root[data-ui-style="relic"] .provider-rail {
+    padding: 3px;
+    padding-bottom: 5px;
+    gap: 3px;
+  }
+}
+
+@media (max-width: 420px) {
+  :root[data-ui-style="hybrid"] .provider-rail,
+  :root[data-ui-style="relic"] .provider-rail {
+    padding: 2px;
+    padding-bottom: 4px;
+    gap: 2px;
+    flex-wrap: nowrap;
+  }
+}
+
+:root[data-ui-style="hybrid"] .seg-control.quick-select-seg,
+:root[data-ui-style="relic"] .seg-control.quick-select-seg {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.045) 0px,
+      rgba(0, 0, 0, 0.045) 2px,
+      transparent 2px,
+      transparent 7px
+    ),
+    linear-gradient(180deg, var(--bg-ditch-wall) 0%, var(--bg-ditch-floor) 38%, var(--bg-hollow-deep) 100%);
+  border: 0;
+  border-top: 2px solid var(--ditch-upper-cut);
+  border-left: 1.5px solid var(--ditch-upper-cut);
+  border-right: 1.5px solid color-mix(in srgb, var(--ditch-upper-cut) 55%, var(--ditch-lip-light));
+  border-bottom: 2px solid var(--ditch-lip-light);
+}
+
+:root[data-ui-style="hybrid"] :is(.provider-tab, .seg-control button, .season-pill, .season-compact .firn-dropdown-trigger),
+:root[data-ui-style="relic"] :is(.provider-tab, .seg-control button, .season-pill, .season-compact .firn-dropdown-trigger) {
+  position: relative;
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--cap-face-top) 0%, var(--cap-face-bot) 100%);
+  color: var(--ink-2);
+  border: 1px solid color-mix(in srgb, var(--rule-strong) 72%, #000 28%);
+  transform: translateY(0);
+  box-shadow:
+    inset 0 1.5px 0 var(--cap-bevel-hi),
+    inset 1px 0 0 var(--cap-bevel-hi),
+    inset -1px -1.5px 0 var(--cap-bevel-lo),
+    0 calc(var(--cap-skirt) * 0.34) 0 var(--cap-skirt-1),
+    0 calc(var(--cap-skirt) * 0.68) 0 var(--cap-skirt-2),
+    0 var(--cap-skirt) 0 var(--cap-skirt-3),
+    0 calc(var(--cap-skirt) + 4px) 9px var(--ditch-ao-strong);
+  transition:
+    transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1.15),
+    box-shadow 0.12s ease,
+    color 0.14s ease,
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+
+:root[data-ui-style="hybrid"] :is(.provider-tab, .seg-control button, .season-pill, .season-compact .firn-dropdown-trigger)::after,
+:root[data-ui-style="relic"] :is(.provider-tab, .seg-control button, .season-pill)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 7px;
+  height: 7px;
+  background: linear-gradient(225deg, var(--crack-chip) 0 46%, transparent 50%);
+  opacity: var(--crack-density);
+  pointer-events: none;
+  border-top-right-radius: 5px;
+}
+
+:root[data-ui-style="hybrid"] :is(.provider-tab, .seg-control button, .season-pill, .season-compact .firn-dropdown-trigger):hover:not(.active):not(:disabled),
+:root[data-ui-style="relic"] :is(.provider-tab, .seg-control button, .season-pill, .season-compact .firn-dropdown-trigger):hover:not(.active):not(:disabled) {
+  color: var(--ink-1);
+  background: linear-gradient(180deg, var(--cap-face-top) 0%, var(--cap-face-bot) 100%);
+  transform: translateY(calc(var(--cap-skirt) * 0.18));
+  box-shadow:
+    inset 0 1.5px 0 var(--cap-bevel-hi),
+    inset 1px 0 0 var(--cap-bevel-hi),
+    inset -1px -1.5px 0 var(--cap-bevel-lo),
+    0 calc(var(--cap-skirt) * 0.26) 0 var(--cap-skirt-1),
+    0 calc(var(--cap-skirt) * 0.56) 0 var(--cap-skirt-2),
+    0 calc(var(--cap-skirt) * 0.82) 0 var(--cap-skirt-3),
+    0 calc(var(--cap-skirt) + 2px) 6px var(--ditch-ao-strong);
+}
+
+:root[data-ui-style="hybrid"] :is(.provider-tab, .seg-control button, .season-pill, .season-compact .firn-dropdown-trigger):is(.active):not(:disabled),
+:root[data-ui-style="relic"] :is(.provider-tab, .seg-control button, .season-pill, .season-compact .firn-dropdown-trigger):is(.active):not(:disabled),
+:root[data-ui-style="hybrid"] :is(.provider-tab, .seg-control button, .season-pill, .season-compact .firn-dropdown-trigger):active:not(:disabled),
+:root[data-ui-style="relic"] :is(.provider-tab, .seg-control button, .season-pill, .season-compact .firn-dropdown-trigger):active:not(:disabled) {
+  color: var(--ink-1);
+  font-weight: 700;
+  transform: translateY(calc(var(--cap-skirt) * 0.82));
+  background: linear-gradient(180deg, var(--cap-face-bot) 0%, var(--stone-slab-lo) 100%);
+  border-color: var(--celadon);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.18),
+    inset 0 0 0 1px rgba(var(--celadon-rgb), 0.35),
+    0 calc(var(--cap-skirt) * 0.18) 0 var(--cap-skirt-3),
+    0 2px 3px var(--ditch-ao-soft);
+}
+
+:root[data-ui-style="hybrid"] :is(.provider-tab, .seg-control button, .season-pill, .season-compact .firn-dropdown-trigger):disabled,
+:root[data-ui-style="relic"] :is(.provider-tab, .seg-control button, .season-pill, .season-compact .firn-dropdown-trigger):disabled {
+  transform: translateY(0);
+  opacity: 0.55;
+}
+
+:root[data-ui-style="hybrid"] .provider-tab.active::before,
+:root[data-ui-style="relic"] .provider-tab.active::before {
+  background: var(--celadon);
+  box-shadow:
+    0 0 8px rgba(var(--celadon-rgb), 0.72),
+    inset 0 1px 1px rgba(255, 255, 255, 0.6);
+}
+
+/* ---- Episode matrix: carved stone basin + 3D episode keycaps ---- */
+:root[data-ui-style="hybrid"] .episode-matrix-wrap,
+:root[data-ui-style="relic"] .episode-matrix-wrap {
+  padding: 18px;
+  border-radius: 12px;
+  background:
+    radial-gradient(900px 420px at 18% 0%, var(--stone-slab-hi) 0%, transparent 72%),
+    linear-gradient(172deg, var(--stone-slab-hi) 0%, var(--stone-slab) 54%, var(--stone-slab-lo) 100%);
+  border: 1px solid var(--rule-strong);
+  box-shadow:
+    inset 0 1.5px 0 var(--cap-bevel-hi),
+    inset 0 -2px 0 var(--cap-bevel-lo),
+    0 4px 0 var(--cap-skirt-2),
+    0 12px 24px -10px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-ui-style="hybrid"] .episode-matrix-grid,
+:root[data-ui-style="relic"] .episode-matrix-grid {
+  gap: 10px;
+  padding: var(--ditch-moat);
+  padding-bottom: calc(var(--ditch-moat) + var(--cap-skirt) * 0.85);
+  border-radius: 10px;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.045) 0px,
+      rgba(0, 0, 0, 0.045) 2px,
+      transparent 2px,
+      transparent 7px
+    ),
+    linear-gradient(180deg, var(--bg-ditch-wall) 0%, var(--bg-ditch-floor) 38%, var(--bg-hollow-deep) 100%);
+  border: 0;
+  border-top: 2px solid var(--ditch-upper-cut);
+  border-left: 1.5px solid var(--ditch-upper-cut);
+  border-right: 1.5px solid color-mix(in srgb, var(--ditch-upper-cut) 55%, var(--ditch-lip-light));
+  border-bottom: 2px solid var(--ditch-lip-light);
+  box-shadow:
+    inset var(--light-dx) var(--ditch-depth) calc(var(--ditch-depth) * 1.65) var(--ditch-ao-strong),
+    inset 0 2px 3px var(--ditch-ao-strong),
+    inset 0 -2px 4px var(--ditch-ao-soft),
+    0 2px 0 var(--ditch-lip-light);
+}
+
+:root[data-ui-style="hybrid"] .ep-tile:not(.is-unaired),
+:root[data-ui-style="relic"] .ep-tile:not(.is-unaired) {
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--cap-face-top) 0%, var(--cap-face-bot) 100%);
+  color: var(--ink-1);
+  border: 1px solid color-mix(in srgb, var(--rule-strong) 72%, #000 28%);
+  transform: translateY(0);
+  box-shadow:
+    inset 0 1.5px 0 var(--cap-bevel-hi),
+    inset 1px 0 0 var(--cap-bevel-hi),
+    inset -1px -1.5px 0 var(--cap-bevel-lo),
+    0 calc(var(--cap-skirt) * 0.34) 0 var(--cap-skirt-1),
+    0 calc(var(--cap-skirt) * 0.68) 0 var(--cap-skirt-2),
+    0 var(--cap-skirt) 0 var(--cap-skirt-3),
+    0 calc(var(--cap-skirt) + 4px) 9px var(--ditch-ao-strong);
+  transition:
+    transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1.15),
+    box-shadow 0.12s ease,
+    background 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+:root[data-ui-style="hybrid"] .ep-tile.is-saved:not(.is-selected),
+:root[data-ui-style="relic"] .ep-tile.is-saved:not(.is-selected) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--saved-bg) 82%, var(--cap-face-top) 18%), var(--saved-bg));
+  color: var(--saved-ink);
+  border-color: var(--saved-rule);
+}
+
+:root[data-ui-style="hybrid"] .ep-tile.is-saved:not(.is-selected) .ep-tile-sub,
+:root[data-ui-style="relic"] .ep-tile.is-saved:not(.is-selected) .ep-tile-sub {
+  color: var(--saved-ink);
+}
+
+:root[data-ui-style="hybrid"] .ep-tile.is-missing,
+:root[data-ui-style="relic"] .ep-tile.is-missing {
+  background: var(--warn-soft-bg);
+  border-color: var(--warn-soft-rule);
+  color: var(--warn-soft-ink);
+}
+
+:root[data-ui-style="hybrid"] .ep-tile.is-missing .ep-tile-sub,
+:root[data-ui-style="relic"] .ep-tile.is-missing .ep-tile-sub {
+  color: var(--warn-soft-ink);
+}
+
+:root[data-ui-style="hybrid"] .ep-tile:not(.is-unaired):not(.is-selected):hover,
+:root[data-ui-style="relic"] .ep-tile:not(.is-unaired):not(.is-selected):hover {
+  border-color: var(--celadon);
+  background: linear-gradient(180deg, var(--cap-face-top) 0%, var(--cap-face-bot) 100%);
+  transform: translateY(calc(var(--cap-skirt) * 0.18));
+  box-shadow:
+    inset 0 1.5px 0 var(--cap-bevel-hi),
+    inset 1px 0 0 var(--cap-bevel-hi),
+    inset -1px -1.5px 0 var(--cap-bevel-lo),
+    0 calc(var(--cap-skirt) * 0.26) 0 var(--cap-skirt-1),
+    0 calc(var(--cap-skirt) * 0.56) 0 var(--cap-skirt-2),
+    0 calc(var(--cap-skirt) * 0.82) 0 var(--cap-skirt-3),
+    0 calc(var(--cap-skirt) + 2px) 6px var(--ditch-ao-strong);
+}
+
+:root[data-ui-style="hybrid"] .ep-tile.is-selected,
+:root[data-ui-style="relic"] .ep-tile.is-selected {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--celadon) 88%, #fff 12%) 0%, var(--celadon) 100%);
+  color: var(--ink-on-accent);
+  border-color: color-mix(in srgb, var(--celadon) 65%, #000 35%);
+  transform: translateY(calc(var(--cap-skirt) * 0.82));
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.22),
+    inset 0 0 0 1px rgba(var(--celadon-rgb), 0.4),
+    0 calc(var(--cap-skirt) * 0.18) 0 color-mix(in srgb, var(--celadon) 45%, #000 55%),
+    0 2px 3px var(--ditch-ao-soft);
+}
+
+:root[data-ui-style="hybrid"] .ep-tile.is-unaired,
+:root[data-ui-style="relic"] .ep-tile.is-unaired {
+  background: color-mix(in srgb, var(--bg-ditch-floor) 62%, transparent);
+  border: 1px dashed var(--rule-strong);
+  color: var(--ink-2);
+  box-shadow: inset 0 1px 2px var(--ditch-ao-soft);
+  transform: none;
+  opacity: 0.78;
+}
+
+:root[data-ui-style="hybrid"] .ep-tile.is-unaired .ep-tile-sub,
+:root[data-ui-style="relic"] .ep-tile.is-unaired .ep-tile-sub {
+  color: var(--ink-3);
+}
+
+/* ---- Stone plaques in hybrid + relic ---- */
+:root[data-ui-style="hybrid"] :is(.firn-anime-card, .continue-card, .series-banner, .episode-matrix-wrap, .q-row, .library-group, .notice-slab, .episode-snapshot-row),
+:root[data-ui-style="relic"] :is(.firn-anime-card, .continue-card, .series-banner, .episode-matrix-wrap, .q-row, .library-group, .notice-slab, .episode-snapshot-row) {
+  background:
+    radial-gradient(900px 420px at 18% 0%, var(--stone-slab-hi) 0%, transparent 72%),
+    linear-gradient(172deg, var(--stone-slab-hi) 0%, var(--stone-slab) 54%, var(--stone-slab-lo) 100%);
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1.5px 0 var(--cap-bevel-hi),
+    inset 0 -2px 0 var(--cap-bevel-lo),
+    0 4px 0 var(--cap-skirt-2),
+    0 12px 24px -10px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-ui-style="hybrid"] .firn-anime-card:hover,
+:root[data-ui-style="relic"] .firn-anime-card:hover {
+  border-color: var(--celadon);
+  background:
+    radial-gradient(900px 420px at 18% 0%, var(--stone-slab-hi) 0%, transparent 72%),
+    linear-gradient(172deg, var(--stone-slab-hi) 0%, var(--stone-slab) 54%, var(--stone-slab-lo) 100%);
+  box-shadow:
+    inset 0 1.5px 0 var(--cap-bevel-hi),
+    inset 0 -2px 0 var(--cap-bevel-lo),
+    0 6px 0 var(--cap-skirt-2),
+    0 20px 34px -14px rgba(0, 0, 0, 0.34),
+    0 0 0 1px var(--celadon-ring);
+}
+
+:root[data-ui-style="hybrid"] .continue-card:hover:not(:disabled):not(.is-static),
+:root[data-ui-style="relic"] .continue-card:hover:not(:disabled):not(.is-static) {
+  background:
+    radial-gradient(900px 420px at 18% 0%, var(--stone-slab-hi) 0%, transparent 72%),
+    linear-gradient(172deg, var(--stone-slab-hi) 0%, var(--stone-slab) 54%, var(--stone-slab-lo) 100%);
+  border-color: var(--celadon);
+}
+
+:root[data-ui-style="hybrid"] .series-banner,
+:root[data-ui-style="relic"] .series-banner {
+  padding: 26px;
+  border-radius: 12px;
+}
+
+:root[data-ui-style="hybrid"] .q-row.status-saved,
+:root[data-ui-style="relic"] .q-row.status-saved {
+  background:
+    radial-gradient(900px 420px at 18% 0%, color-mix(in srgb, var(--saved-bg) 84%, var(--stone-slab-hi) 16%) 0%, transparent 72%),
+    linear-gradient(172deg, color-mix(in srgb, var(--saved-bg) 82%, var(--stone-slab-hi) 18%) 0%, var(--saved-bg) 100%);
+  border-color: var(--saved-rule);
+  color: var(--ink-1);
+}
+
+:root[data-ui-style="hybrid"] .q-row.status-cancelled,
+:root[data-ui-style="relic"] .q-row.status-cancelled {
+  background: var(--cancelled-bg);
+  border: 1px dashed var(--cancelled-rule);
+  box-shadow:
+    inset 0 1.5px 0 var(--cap-bevel-hi),
+    0 3px 0 var(--cap-skirt-2);
+}
+
+:root[data-ui-style="hybrid"] .q-row.status-error,
+:root[data-ui-style="relic"] .q-row.status-error,
+:root[data-ui-style="hybrid"] .q-row.is-missing-file,
+:root[data-ui-style="relic"] .q-row.is-missing-file {
+  background: var(--error-bg);
+  border-color: var(--error-rule);
+  color: var(--ink-1);
+}
+
+:root[data-ui-style="hybrid"] .q-row.is-missing-file,
+:root[data-ui-style="relic"] .q-row.is-missing-file {
+  border-style: dashed;
+}
+
+:root[data-ui-style="hybrid"] .q-row.status-running,
+:root[data-ui-style="hybrid"] .q-row.status-verification,
+:root[data-ui-style="hybrid"] .q-row.status-importing,
+:root[data-ui-style="hybrid"] .q-row.status-manual,
+:root[data-ui-style="relic"] .q-row.status-running,
+:root[data-ui-style="relic"] .q-row.status-verification,
+:root[data-ui-style="relic"] .q-row.status-importing,
+:root[data-ui-style="relic"] .q-row.status-manual {
+  border-color: var(--celadon);
+  box-shadow:
+    inset 0 1.5px 0 var(--cap-bevel-hi),
+    inset 0 -2px 0 var(--cap-bevel-lo),
+    0 0 0 2px var(--celadon-soft),
+    0 4px 0 var(--cap-skirt-2),
+    0 12px 24px -10px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-ui-style="hybrid"] .library-group .q-row,
+:root[data-ui-style="relic"] .library-group .q-row {
+  border-radius: 8px;
+}
+
+:root[data-ui-style="hybrid"] .episode-snapshot-row.is-selected,
+:root[data-ui-style="relic"] .episode-snapshot-row.is-selected {
+  background: var(--celadon-soft);
+  border-color: var(--celadon);
+}
+
+/* ============================================================================
+   PURE TEMPLE STONE MODE — CHISELED LINTELS, TABLETS & STONE CONTROLS
+   ============================================================================ */
+:root[data-ui-style="relic"] :is(
+  .hero-suggest-panel,
+  .theater-nav-pop,
+  .firn-dropdown-menu,
+  .firn-dropdown-trigger,
+  .dock-options-popover,
+  .selection-dock,
+  .side-drawer,
+  .shortcut-sheet,
+  .theater-modal,
+  .firn-toast,
+  .episode-snapshot-preview-card
+) {
+  background:
+    radial-gradient(900px 420px at 18% 0%, var(--stone-slab-hi) 0%, transparent 72%),
+    linear-gradient(172deg, var(--stone-slab-hi) 0%, var(--stone-slab) 54%, var(--stone-slab-lo) 100%);
+  color: var(--ink-1);
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+  box-shadow:
+    inset 0 1.5px 0 var(--cap-bevel-hi),
+    inset 0 -2px 0 var(--cap-bevel-lo),
+    0 4px 0 var(--cap-skirt-2),
+    0 12px 24px -10px rgba(0, 0, 0, 0.3);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-ui-style="relic"] .firn-navbar,
+:root[data-ui-style="relic"] .firn-navbar.scrolled {
+  background:
+    radial-gradient(900px 420px at 18% 0%, var(--stone-slab-hi) 0%, transparent 72%),
+    linear-gradient(172deg, var(--stone-slab-hi) 0%, var(--stone-slab) 54%, var(--stone-slab-lo) 100%);
+  border: 0;
+  border-bottom: 1.5px solid var(--rule-strong);
+  border-radius: 0;
+  box-shadow:
+    inset 0 2px 0 var(--cap-bevel-hi),
+    inset 0 -2px 0 var(--cap-bevel-lo),
+    0 3px 0 var(--cap-skirt-2),
+    0 10px 26px -16px rgba(0, 0, 0, 0.3);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-ui-style="relic"] .side-drawer {
+  border-radius: 0;
+  border: 0;
+  border-left: 1.5px solid var(--rule-strong);
+  box-shadow:
+    inset 2px 0 0 var(--cap-bevel-hi),
+    inset 0 -3px 0 var(--cap-bevel-lo),
+    -20px 0 50px rgba(0, 0, 0, 0.24);
+}
+
+:root[data-ui-style="relic"] .selection-dock {
+  border-radius: 12px;
+}
+
+:root[data-ui-style="relic"] .shortcut-sheet,
+:root[data-ui-style="relic"] .theater-modal {
+  border-radius: 14px;
+}
+
+:root[data-ui-style="relic"] .theater-nav-pop,
+:root[data-ui-style="relic"] .firn-dropdown-menu,
+:root[data-ui-style="relic"] .dock-options-popover,
+:root[data-ui-style="relic"] .hero-suggest-panel {
+  border-radius: 8px;
+}
+
+:root[data-ui-style="relic"] .firn-toast.error {
+  background: var(--error-bg);
+  color: var(--error-ink);
+  border-color: var(--error-rule);
+}
+
+:root[data-ui-style="relic"] .theater-pop-copy,
+:root[data-ui-style="relic"] .theater-pop-open,
+:root[data-ui-style="relic"] .hero-suggest-chip {
+  background: linear-gradient(180deg, var(--cap-face-top), var(--cap-face-bot));
+  border: 1px solid var(--rule-strong);
+  border-radius: 5px;
+  color: var(--ink-1);
+  box-shadow:
+    inset 0 1px 0 var(--cap-bevel-hi),
+    0 2px 0 var(--cap-skirt-2);
+}
+
+:root[data-ui-style="relic"] .side-drawer > .epdesk-crack-layer,
+:root[data-ui-style="relic"] .shortcut-sheet > .epdesk-crack-layer {
+  opacity: 0.5;
+}
+
+:root[data-ui-style="relic"] .hero-suggest-row:hover,
+:root[data-ui-style="relic"] .hero-suggest-row:focus-visible {
+  background: var(--celadon-soft);
+  color: var(--celadon);
+}
+
+/* Stone CTA + compact stone controls in relic mode. */
+:root[data-ui-style="relic"] .firn-btn-primary {
+  border-radius: 6px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--celadon) 90%, #fff 10%) 0%, var(--celadon) 100%);
+  color: var(--ink-on-accent);
+  border: 1px solid color-mix(in srgb, var(--celadon) 65%, #000 35%);
+  transform: translateY(0);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.38),
+    0 calc(var(--cap-skirt) * 0.34) 0 color-mix(in srgb, var(--celadon) 76%, #000 24%),
+    0 calc(var(--cap-skirt) * 0.68) 0 color-mix(in srgb, var(--celadon) 60%, #000 40%),
+    0 var(--cap-skirt) 0 color-mix(in srgb, var(--celadon) 45%, #000 55%),
+    0 calc(var(--cap-skirt) + 4px) 10px var(--ditch-ao-strong);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.14s ease;
+}
+
+:root[data-ui-style="relic"] .firn-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--celadon) 90%, #fff 10%) 0%, var(--celadon) 100%);
+  color: var(--ink-on-accent);
+  transform: translateY(calc(var(--cap-skirt) * 0.18));
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+    0 calc(var(--cap-skirt) * 0.26) 0 color-mix(in srgb, var(--celadon) 76%, #000 24%),
+    0 calc(var(--cap-skirt) * 0.56) 0 color-mix(in srgb, var(--celadon) 60%, #000 40%),
+    0 calc(var(--cap-skirt) * 0.82) 0 color-mix(in srgb, var(--celadon) 45%, #000 55%),
+    0 calc(var(--cap-skirt) + 2px) 8px var(--ditch-ao-strong);
+}
+
+:root[data-ui-style="relic"] .firn-btn-primary:active:not(:disabled) {
+  background: var(--celadon-hover);
+  color: var(--ink-on-accent);
+  transform: translateY(calc(var(--cap-skirt) * 0.84));
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.38),
+    0 1px 0 color-mix(in srgb, var(--celadon) 45%, #000 55%);
+}
+
+:root[data-ui-style="relic"] :is(
+  .firn-btn-ghost,
+  .icon-act-btn,
+  .drawer-pause-pill,
+  .page-chit,
+  .genre-pill,
+  .queue-trigger-btn,
+  .settings-icon-btn,
+  .theater-nav-btn,
+  .back-button,
+  .queue-metric-cell
+) {
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--cap-face-top) 0%, var(--cap-face-bot) 100%);
+  color: var(--ink-2);
+  border: 1px solid color-mix(in srgb, var(--rule-strong) 76%, #000 24%);
+  box-shadow:
+    inset 0 1px 0 var(--cap-bevel-hi),
+    inset -1px -1px 0 var(--cap-bevel-lo),
+    0 2px 0 var(--cap-skirt-2),
+    0 4px 8px -4px var(--ditch-ao-soft);
+  transform: translateY(0);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+:root[data-ui-style="relic"] :is(
+  .firn-btn-ghost,
+  .icon-act-btn,
+  .drawer-pause-pill,
+  .page-chit,
+  .genre-pill,
+  .queue-trigger-btn,
+  .settings-icon-btn,
+  .theater-nav-btn,
+  .back-button,
+  .queue-metric-cell
+):hover:not(:disabled):not(.active) {
+  background: linear-gradient(180deg, var(--cap-face-top) 0%, var(--cap-face-bot) 100%);
+  color: var(--ink-1);
+  border-color: var(--celadon);
+  transform: translateY(calc(var(--cap-skirt) * 0.16));
+  box-shadow:
+    inset 0 1px 0 var(--cap-bevel-hi),
+    0 calc(var(--cap-skirt) * 0.45) 0 var(--cap-skirt-2),
+    0 3px 6px -3px var(--ditch-ao-strong);
+}
+
+:root[data-ui-style="relic"] :is(
+  .firn-btn-ghost,
+  .icon-act-btn,
+  .drawer-pause-pill,
+  .page-chit,
+  .genre-pill,
+  .queue-trigger-btn,
+  .settings-icon-btn,
+  .theater-nav-btn,
+  .back-button,
+  .queue-metric-cell
+):active:not(:disabled) {
+  transform: translateY(calc(var(--cap-skirt) * 0.6));
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.22);
+}
+
+:root[data-ui-style="relic"] .icon-act-btn {
+  border-radius: 5px;
+}
+
+:root[data-ui-style="relic"] .icon-act-btn.danger-act {
+  color: var(--error-ink);
+}
+
+:root[data-ui-style="relic"] .icon-act-btn.watched-toggle.is-on,
+:root[data-ui-style="relic"] .firn-btn-ghost.toggled {
+  background: var(--celadon-soft);
+  border-color: var(--celadon);
+  color: var(--celadon);
+}
+
+:root[data-ui-style="relic"] .page-chit.current,
+:root[data-ui-style="relic"] .genre-pill.active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--celadon) 88%, #fff 12%), var(--celadon));
+  border-color: color-mix(in srgb, var(--celadon) 65%, #000 35%);
+  color: var(--ink-on-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 2px 0 color-mix(in srgb, var(--celadon) 55%, #000 45%);
+}
+
+:root[data-ui-style="relic"] .queue-metric-cell.is-active {
+  border-color: var(--celadon);
+  background: var(--celadon-soft);
+}
+
+:root[data-ui-style="relic"] .queue-trigger-btn.is-active,
+:root[data-ui-style="relic"] .theater-nav-btn.is-on,
+:root[data-ui-style="relic"] .settings-icon-btn.open {
+  border-color: var(--celadon);
+  color: var(--celadon);
+  background: var(--celadon-soft);
+}
+
+:root[data-ui-style="relic"] .settings-icon-btn svg {
+  color: inherit;
+}
+
+/* ============================================================================
+   SUNKEN CHISELED INPUT TROUGHS (HYBRID + RELIC)
+   ============================================================================ */
+:root[data-ui-style="hybrid"] :is(.range-hollow-input, .firn-dropdown-trigger.variant-hollow),
+:root[data-ui-style="relic"] :is(.range-hollow-input, .firn-dropdown-trigger.variant-hollow) {
+  background: var(--bg-ditch-floor);
+  color: var(--ink-1);
+  border: 0;
+  border-top: 2px solid var(--ditch-upper-cut);
+  border-left: 1.5px solid var(--ditch-upper-cut);
+  border-right: 1px solid var(--rule);
+  border-bottom: 2px solid var(--ditch-lip-light);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 var(--ditch-depth) calc(var(--ditch-depth) * 1.5) var(--ditch-ao-strong),
+    inset 0 2px 3px var(--ditch-ao-strong);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-ui-style="hybrid"] .range-hollow-input:focus-within,
+:root[data-ui-style="relic"] .range-hollow-input:focus-within,
+:root[data-ui-style="hybrid"] .firn-dropdown-trigger.variant-hollow.open,
+:root[data-ui-style="relic"] .firn-dropdown-trigger.variant-hollow.open,
+:root[data-ui-style="hybrid"] .firn-dropdown-trigger.variant-hollow:hover,
+:root[data-ui-style="relic"] .firn-dropdown-trigger.variant-hollow:hover {
+  background: color-mix(in srgb, var(--bg-ditch-floor) 74%, var(--bg-crust) 26%);
+  border-color: var(--celadon);
+  color: var(--ink-1);
+  box-shadow:
+    inset 0 calc(var(--ditch-depth) * 0.7) calc(var(--ditch-depth) * 1.2) var(--ditch-ao-strong),
+    0 0 0 2px var(--celadon-soft);
+}
+
+:root[data-ui-style="hybrid"] .range-hollow-input input::placeholder,
+:root[data-ui-style="relic"] .range-hollow-input input::placeholder,
+:root[data-ui-style="hybrid"] :is(.hero-search-shell, .nav-search-box) input::placeholder,
+:root[data-ui-style="relic"] :is(.hero-search-shell, .nav-search-box) input::placeholder {
+  color: var(--stone-placeholder-ink);
+  opacity: 1;
+}
+
+:root[data-ui-style="relic"] :is(.hero-search-shell, .nav-search-box) {
+  background: var(--bg-ditch-floor);
+  color: var(--ink-2);
+  border: 0;
+  border-top: 2px solid var(--ditch-upper-cut);
+  border-left: 1.5px solid var(--ditch-upper-cut);
+  border-right: 1px solid var(--rule);
+  border-bottom: 2px solid var(--ditch-lip-light);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 var(--ditch-depth) calc(var(--ditch-depth) * 1.5) var(--ditch-ao-strong),
+    inset 0 2px 3px var(--ditch-ao-strong),
+    0 2px 0 var(--ditch-lip-light);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-ui-style="relic"] :is(.hero-search-shell, .nav-search-box):focus-within {
+  background: color-mix(in srgb, var(--bg-ditch-floor) 76%, var(--bg-crust) 24%);
+  border-color: var(--celadon);
+  color: var(--ink-1);
+  box-shadow:
+    inset 0 calc(var(--ditch-depth) * 0.7) calc(var(--ditch-depth) * 1.2) var(--ditch-ao-strong),
+    0 0 0 3px var(--celadon-soft);
+}
+
+:root[data-ui-style="relic"] :is(.hero-search-shell, .nav-search-box) input {
+  color: var(--ink-1);
+}
+
+/* ============================================================================
+   CONSOLIDATED APPEARANCE CONTROLS IN SETTINGS
+   ============================================================================ */
+.appearance-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-surface) 72%, transparent);
+}
+
+:root[data-ui-style="glass"] .appearance-section {
+  border-radius: 16px;
+  background: var(--glass-fill-strong);
+  border-color: rgba(255, 255, 255, calc(0.36 * var(--specular-intensity)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+:root[data-ui-style="relic"] .appearance-section {
+  background:
+    linear-gradient(172deg, var(--stone-slab-hi) 0%, var(--stone-slab) 100%);
+  border-color: var(--rule-strong);
+  box-shadow:
+    inset 0 1px 0 var(--cap-bevel-hi),
+    0 2px 0 var(--cap-skirt-2);
+}
+
+.appearance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.appearance-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink-1);
+}
+
+.appearance-reset-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--bg-crust);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.appearance-reset-btn:hover:not(:disabled) {
+  border-color: var(--celadon);
+  color: var(--celadon);
+  background: var(--celadon-soft);
+}
+
+.appearance-reset-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.appearance-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.appearance-slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-1);
+}
+
+.appearance-slider-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--celadon);
+  font-variant-numeric: tabular-nums;
+}
+
+.appearance-slider-row input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--bg-hollow-deep);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+  outline: none;
+  cursor: pointer;
+}
+
+.appearance-slider-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--celadon);
+  border: 2px solid var(--bg-crust);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+  cursor: grab;
+  transition: transform 0.12s ease;
+}
+
+.appearance-slider-row input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+.appearance-slider-row input[type="range"]:focus-visible {
+  outline: 2px solid var(--celadon);
+  outline-offset: 3px;
+}
+
+.appearance-slider-row input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--celadon);
+  border: 2px solid var(--bg-crust);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+  cursor: grab;
+}
+
+:root[data-ui-style="hybrid"] .side-drawer .seg-control,
+:root[data-ui-style="relic"] .side-drawer .seg-control {
+  max-width: 100%;
+}
+
+/* ============================================================================
+   REDUCED MOTION
+   ============================================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .firn-atmo-layer {
+    animation: none;
+  }
+  :root[data-ui-style] :is(
+    .provider-tab,
+    .seg-control button,
+    .season-pill,
+    .season-compact .firn-dropdown-trigger,
+    .ep-tile,
+    .firn-btn-primary,
+    .firn-btn-ghost,
+    .icon-act-btn,
+    .page-chit,
+    .genre-pill,
+    .queue-trigger-btn,
+    .settings-icon-btn,
+    .theater-nav-btn,
+    .back-button
+  ) {
+    transition: none;
+  }
+  .appearance-slider-row input[type="range"]::-webkit-slider-thumb {
+    transition: none;
+  }
+}
+
+
+

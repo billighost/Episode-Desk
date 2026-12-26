@@ -1,0 +1,3564 @@
+<!doctype html>
+<html lang="en" data-theme="firn" data-sim-style="hybrid">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Episode Desk — Optical Liquid Glass &amp; Carved Temple Relic UI Studio</title>
+  <style>
+    /* =========================================================================
+       LOCAL EPISODE DESK TYPOGRAPHY (BUNDLED IN ./public/ — ZERO EXTERNAL REQ)
+       ========================================================================= */
+    @font-face {
+      font-family: "FirnFraunces";
+      src: url("./public/fraunces-latin-wght-normal.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "FirnFraunces";
+      src: url("./public/fraunces-latin-wght-italic.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: italic;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "FirnDMSans";
+      src: url("./public/dm-sans-latin-wght-normal.woff2") format("woff2");
+      font-weight: 100 1000;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "FirnPlexMono";
+      src: url("./public/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "FirnPlexMono";
+      src: url("./public/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "FirnPlexMono";
+      src: url("./public/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    /* =========================================================================
+       EXACT EPISODE DESK THEME TOKENS (FIRN LIGHT & NOCTURNE DARK)
+       + LIVE PHYSICS / OPTICS / DITCH / TEMPLE FRACTURE VARIABLES
+       ========================================================================= */
+    :root {
+      /* Live Tunable Physics & Optics Parameters */
+      --refract-scale: 28;
+      --dispersion: 6;
+      --frost-blur: 3.5px;
+      --specular-intensity: 0.92;
+      --caustic-intensity: 0.55;
+      --glass-tint-alpha: 0.16;
+
+      --elastic-stretch: 1;
+      --spring-stiffness: 230;
+      --spring-damping: 15;
+      --goo-strength: 1;
+
+      --ditch-depth: 7px;
+      --ditch-moat: 6px;
+      --cap-skirt: 5px;
+      --crack-density: 0.68;
+      --crack-relief: 0.82;
+      --stone-grain: 0.52;
+      --moss-vein: 0.42;
+
+      --light-angle: 132deg;
+      --light-dx: 1.15px;
+      --light-dy: 1.25px;
+
+      /* Typography */
+      --font-display: "FirnFraunces", Georgia, serif;
+      --font-sans: "FirnDMSans", system-ui, -apple-system, sans-serif;
+      --font-mono: "FirnPlexMono", ui-monospace, SFMono-Regular, monospace;
+
+      /* FIRN (Light) — Granular Snow-Sand, Dry Crust, Cedar Ink & Glacial Celadon */
+      --bg-firn: #eae5dc;
+      --bg-firn-grad: linear-gradient(168deg, #f3efe7 0%, #eae5dc 48%, #dfd8cc 100%);
+      --bg-crust: #f6f3ec;
+      --bg-surface: #efeae0;
+      --bg-hollow: #dfd9cd;
+      --bg-hollow-deep: #cfc7b8;
+      --bg-ditch-floor: #c4bba9;
+      --bg-ditch-wall: #b5ab97;
+
+      --ink-1: #18201d;
+      --ink-2: #4e5a55;
+      --ink-3: #68736e;
+      --ink-on-accent: #f6f3ec;
+
+      --rule: #ccc5b7;
+      --rule-strong: #a89f8e;
+
+      --celadon: #1f665e;
+      --celadon-rgb: 31, 102, 94;
+      --celadon-hover: #17514a;
+      --celadon-soft: rgba(31, 102, 94, 0.12);
+      --celadon-ring: rgba(31, 102, 94, 0.28);
+      --amber-accent: #b86236;
+      --amber-rgb: 184, 98, 54;
+
+      /* Liquid Glass Material Tokens (Firn Daylight) */
+      --glass-fill: rgba(252, 250, 245, var(--glass-tint-alpha));
+      --glass-fill-strong: rgba(250, 247, 240, 0.34);
+      --glass-rim-bright: rgba(255, 255, 255, 0.96);
+      --glass-rim-secondary: rgba(31, 102, 94, 0.32);
+      --glass-inner-glow: rgba(255, 255, 255, 0.72);
+      --glass-inner-shade: rgba(24, 32, 29, 0.10);
+      --glass-shadow: 0 18px 38px -12px rgba(20, 30, 27, 0.22), 0 4px 12px rgba(20, 30, 27, 0.09);
+      --glass-caustic: rgba(31, 102, 94, 0.26);
+      --glass-caustic-warm: rgba(255, 248, 226, 0.75);
+      --glass-ink: #121917;
+
+      /* Carved Ditch & Stone Keycap Tokens (Firn Sun-Bleached Limestone) */
+      --stone-slab: #ece7de;
+      --stone-slab-hi: #f9f6f0;
+      --stone-slab-lo: #d6cebf;
+      --ditch-ao-strong: rgba(22, 28, 25, 0.34);
+      --ditch-ao-soft: rgba(22, 28, 25, 0.16);
+      --ditch-lip-light: rgba(255, 253, 249, 0.92);
+      --ditch-upper-cut: #968c78;
+
+      --cap-face-top: #faf7f1;
+      --cap-face-bot: #ebe5d9;
+      --cap-skirt-1: #cdc5b5;
+      --cap-skirt-2: #b8af9d;
+      --cap-skirt-3: #9e9482;
+      --cap-bevel-hi: rgba(255, 255, 255, 0.95);
+      --cap-bevel-lo: rgba(35, 42, 38, 0.16);
+
+      /* Temple Wall Crack Tokens (Firn) */
+      --crack-core: rgba(32, 38, 34, 0.72);
+      --crack-deep: rgba(18, 23, 20, 0.88);
+      --crack-lip: rgba(255, 254, 250, 0.88);
+      --crack-vein: rgba(31, 102, 94, 0.52);
+      --crack-chip: rgba(42, 48, 44, 0.24);
+      --stone-filter-blend: multiply;
+      --stone-filter-opacity: 0.13;
+    }
+
+    /* NOCTURNE (Dark) — Moonlit Basalt Archive, Obsidian Slate & Luminous Celadon */
+    html[data-theme="nocturne"] {
+      --bg-firn: #14181a;
+      --bg-firn-grad: linear-gradient(168deg, #1c2225 0%, #14181a 52%, #0d1012 100%);
+      --bg-crust: #1e2427;
+      --bg-surface: #232a2d;
+      --bg-hollow: #2a3236;
+      --bg-hollow-deep: #171c1f;
+      --bg-ditch-floor: #0b0e10;
+      --bg-ditch-wall: #07090a;
+
+      --ink-1: #e8e9e4;
+      --ink-2: #a7b2ad;
+      --ink-3: #83908a;
+      --ink-on-accent: #0d1412;
+
+      --rule: #313a3e;
+      --rule-strong: #49555a;
+
+      --celadon: #6fb3a8;
+      --celadon-rgb: 111, 179, 168;
+      --celadon-hover: #8ac6bb;
+      --celadon-soft: rgba(111, 179, 168, 0.16);
+      --celadon-ring: rgba(111, 179, 168, 0.34);
+      --amber-accent: #e5a96c;
+      --amber-rgb: 229, 169, 108;
+
+      /* Liquid Glass Material Tokens (Nocturne Moonlit Prism) */
+      --glass-fill: rgba(26, 35, 39, calc(var(--glass-tint-alpha) + 0.12));
+      --glass-fill-strong: rgba(24, 32, 36, 0.48);
+      --glass-rim-bright: rgba(226, 248, 243, 0.78);
+      --glass-rim-secondary: rgba(111, 179, 168, 0.42);
+      --glass-inner-glow: rgba(215, 245, 238, 0.24);
+      --glass-inner-shade: rgba(0, 0, 0, 0.42);
+      --glass-shadow: 0 22px 46px -12px rgba(0, 0, 0, 0.72), 0 4px 14px rgba(0, 0, 0, 0.48);
+      --glass-caustic: rgba(111, 179, 168, 0.32);
+      --glass-caustic-warm: rgba(138, 214, 200, 0.22);
+      --glass-ink: #f0f4f2;
+
+      /* Carved Ditch & Stone Keycap Tokens (Nocturne Basalt Monolith) */
+      --stone-slab: #1c2225;
+      --stone-slab-hi: #262e32;
+      --stone-slab-lo: #121618;
+      --ditch-ao-strong: rgba(0, 0, 0, 0.82);
+      --ditch-ao-soft: rgba(0, 0, 0, 0.54);
+      --ditch-lip-light: rgba(205, 226, 222, 0.16);
+      --ditch-upper-cut: #050708;
+
+      --cap-face-top: #273035;
+      --cap-face-bot: #1d2428;
+      --cap-skirt-1: #161b1e;
+      --cap-skirt-2: #101417;
+      --cap-skirt-3: #090c0e;
+      --cap-bevel-hi: rgba(225, 242, 238, 0.18);
+      --cap-bevel-lo: rgba(0, 0, 0, 0.62);
+
+      /* Temple Wall Crack Tokens (Nocturne Basalt + Glowing Mineral Fissures) */
+      --crack-core: rgba(3, 5, 6, 0.92);
+      --crack-deep: rgba(0, 0, 0, 0.98);
+      --crack-lip: rgba(206, 228, 224, 0.24);
+      --crack-vein: rgba(111, 179, 168, 0.62);
+      --crack-chip: rgba(0, 0, 0, 0.56);
+      --stone-filter-blend: soft-light;
+      --stone-filter-opacity: 0.22;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-firn);
+      color: var(--ink-1);
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background: var(--bg-firn-grad);
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      border: 0;
+      background: none;
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+    }
+
+    button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid var(--celadon);
+      outline-offset: 2px;
+    }
+
+    /* =========================================================================
+       STUDIO TOP CHROME & MODE BAR
+       ========================================================================= */
+    .studio-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 220;
+      background: color-mix(in srgb, var(--bg-crust) 86%, transparent);
+      backdrop-filter: blur(18px) saturate(145%);
+      -webkit-backdrop-filter: blur(18px) saturate(145%);
+      border-bottom: 1px solid var(--rule);
+      box-shadow: 0 8px 28px -16px rgba(0, 0, 0, 0.22);
+    }
+
+    .studio-topbar-inner {
+      max-width: 1620px;
+      margin: 0 auto;
+      padding: 10px clamp(14px, 2.4vw, 32px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .studio-brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .studio-brand-title {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .studio-brand-title strong {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 620;
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+    }
+
+    .studio-brand-title span {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+      letter-spacing: 0.03em;
+    }
+
+    .studio-mode-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--bg-hollow);
+      border: 1px solid var(--rule);
+      flex-wrap: wrap;
+    }
+
+    .studio-mode-tab {
+      height: 32px;
+      padding: 0 13px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 580;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .studio-mode-tab:hover:not(.active) {
+      color: var(--ink-1);
+      background: color-mix(in srgb, var(--bg-crust) 50%, transparent);
+    }
+
+    .studio-mode-tab.active {
+      background: var(--bg-crust);
+      color: var(--ink-1);
+      font-weight: 650;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+
+    .studio-mode-tab .mode-num {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--celadon-soft);
+      color: var(--celadon);
+      font-weight: 600;
+    }
+
+    .studio-topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .theme-switch-pill {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 99px;
+      background: var(--bg-hollow);
+      border: 1px solid var(--rule);
+      gap: 2px;
+    }
+
+    .theme-switch-pill button {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.16s ease;
+    }
+
+    .theme-switch-pill button.active {
+      background: var(--celadon);
+      color: var(--ink-on-accent);
+      box-shadow: 0 2px 8px rgba(var(--celadon-rgb), 0.35);
+    }
+
+    .ctrl-toggle-btn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--rule-strong);
+      background: var(--bg-crust);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-1);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ctrl-toggle-btn:hover {
+      border-color: var(--celadon);
+      color: var(--celadon);
+    }
+
+    /* =========================================================================
+       WORKSPACE SHELL: MAIN SHOWCASE + LIVE SLIDERS CONTROL DECK
+       ========================================================================= */
+    .studio-workspace {
+      position: relative;
+      z-index: 2;
+      max-width: 1620px;
+      margin: 0 auto;
+      padding: 24px clamp(14px, 2.4vw, 32px) 90px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 356px;
+      gap: 26px;
+      align-items: start;
+    }
+
+    body.controls-collapsed .studio-workspace {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    body.controls-collapsed .control-deck {
+      display: none;
+    }
+
+    @media (max-width: 1180px) {
+      .studio-workspace {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .control-deck {
+        position: static !important;
+        max-height: none !important;
+        order: -1;
+      }
+    }
+
+    .showcase-column {
+      display: flex;
+      flex-direction: column;
+      gap: 36px;
+      min-width: 0;
+    }
+
+    /* Research Feasibility Banner */
+    .research-brief-card {
+      background: var(--bg-crust);
+      border: 1px solid var(--rule);
+      border-radius: 12px;
+      padding: 18px 22px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      box-shadow: 0 10px 28px -16px rgba(0, 0, 0, 0.18);
+    }
+
+    .brief-pillar {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-left: 12px;
+      border-left: 2px solid var(--celadon);
+    }
+
+    .brief-pillar-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--celadon);
+      font-weight: 600;
+    }
+
+    .brief-pillar strong {
+      font-size: 13.5px;
+      color: var(--ink-1);
+    }
+
+    .brief-pillar p {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.42;
+      color: var(--ink-2);
+    }
+
+    /* Section Headers */
+    .lab-section {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .lab-section[hidden] {
+      display: none !important;
+    }
+
+    .lab-section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .lab-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--celadon);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .lab-title {
+      margin: 3px 0 0;
+      font-family: var(--font-display);
+      font-size: clamp(22px, 2.5vw, 30px);
+      font-weight: 600;
+      letter-spacing: -0.028em;
+      line-height: 1.12;
+    }
+
+    .lab-subtitle {
+      margin: 4px 0 0;
+      font-size: 13.5px;
+      color: var(--ink-2);
+      max-width: 72ch;
+    }
+
+    .lab-head-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .mini-tool-pill {
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 99px;
+      border: 1px solid var(--rule-strong);
+      background: var(--bg-crust);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .mini-tool-pill:hover,
+    .mini-tool-pill.active {
+      border-color: var(--celadon);
+      color: var(--celadon);
+      background: var(--celadon-soft);
+    }
+
+    /* =========================================================================
+       PILLAR 01 · TRUE OPTICAL LIQUID GLASS ENGINE
+       Real SVG SDF Meniscus Refraction + RGB Chromatic Dispersion + Fresnel Rim
+       + Sub-Surface Caustics + Volume-Preserving Elastic Spring Physics
+       ========================================================================= */
+    .liquid-stage {
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid var(--rule-strong);
+      box-shadow: 0 26px 60px -24px rgba(0, 0, 0, 0.38);
+      min-height: 660px;
+      background: var(--bg-firn);
+      isolation: isolate;
+    }
+
+    /* Rich Multi-Layer Backdrop so Refraction visibly bends real imagery & contours! */
+    .liquid-backdrop-world {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .liquid-backdrop-photo {
+      position: absolute;
+      inset: -40px;
+      background-image:
+        linear-gradient(180deg, rgba(234, 229, 220, 0.12) 0%, rgba(234, 229, 220, 0.68) 65%, rgba(234, 229, 220, 0.86) 100%),
+        url("./public/harbor.jpg");
+      background-size: cover;
+      background-position: center 22%;
+      filter: saturate(122%) contrast(104%);
+      transform-origin: center;
+      transition: opacity 0.35s ease;
+    }
+
+    html[data-theme="nocturne"] .liquid-backdrop-photo {
+      background-image:
+        linear-gradient(180deg, rgba(16, 22, 25, 0.34) 0%, rgba(18, 24, 27, 0.72) 64%, rgba(14, 18, 20, 0.90) 100%),
+        url("./public/harbor.jpg");
+      filter: saturate(118%) brightness(0.76) contrast(114%);
+    }
+
+    .liquid-stage.drift-active .liquid-backdrop-photo {
+      animation: backdropPan 18s ease-in-out infinite alternate;
+    }
+
+    @keyframes backdropPan {
+      0% { transform: scale(1.06) translate3d(-18px, -8px, 0); }
+      100% { transform: scale(1.11) translate3d(20px, 10px, 0); }
+    }
+
+    /* High-contrast topographic refraction grid & colorful orbs behind the glass */
+    .liquid-refract-ribs {
+      position: absolute;
+      inset: -30px;
+      background-image:
+        radial-gradient(circle at 18% 72%, rgba(var(--celadon-rgb), 0.52) 0%, transparent 32%),
+        radial-gradient(circle at 82% 68%, rgba(var(--amber-rgb), 0.46) 0%, transparent 30%),
+        radial-gradient(circle at 48% 58%, rgba(43, 88, 118, 0.38) 0%, transparent 34%),
+        repeating-linear-gradient(
+          -32deg,
+          rgba(var(--celadon-rgb), 0.22) 0px,
+          rgba(var(--celadon-rgb), 0.22) 3px,
+          transparent 3px,
+          transparent 20px
+        );
+    }
+
+    /* Lower-stage Optical Refraction Specimen Band (sits directly behind buttons & popovers) */
+    .backdrop-refract-specimen {
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      top: 284px;
+      bottom: 24px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      opacity: 0.72;
+      pointer-events: none;
+    }
+
+    .refract-specimen-band {
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border: 1.5px dashed rgba(var(--celadon-rgb), 0.38);
+      background:
+        repeating-linear-gradient(
+          90deg,
+          rgba(var(--celadon-rgb), 0.16) 0 10px,
+          transparent 10px 24px
+        );
+      font-family: var(--font-display);
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: var(--ink-1);
+      overflow: hidden;
+    }
+
+    .liquid-stage.drift-active .liquid-refract-ribs {
+      animation: ribsGlide 14s linear infinite alternate;
+    }
+
+    @keyframes ribsGlide {
+      0% { transform: translate3d(-24px, -10px, 0); }
+      100% { transform: translate3d(24px, 12px, 0); }
+    }
+
+    /* Floating Refractable Poster Strip in Background */
+    .backdrop-poster-marquee {
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      top: 108px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(180px, 1fr));
+      gap: 16px;
+      opacity: 0.92;
+    }
+
+    .backdrop-poster-tile {
+      height: 158px;
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      color: #fffdf9;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.34);
+    }
+
+    .backdrop-poster-tile::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        repeating-radial-gradient(circle at 80% 20%, rgba(255,255,255,0.22) 0 2px, transparent 2px 16px),
+        linear-gradient(180deg, transparent 15%, rgba(10, 15, 16, 0.78) 100%);
+    }
+
+    .backdrop-poster-tile > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .backdrop-poster-tile span {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      opacity: 0.88;
+    }
+
+    .backdrop-poster-tile strong {
+      font-family: var(--font-display);
+      font-size: 17px;
+      line-height: 1.15;
+    }
+
+    .liquid-stage-content {
+      position: relative;
+      z-index: 2;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* ---- CORE LIQUID GLASS COMPONENT SURFACE ---- */
+    .lg-surface {
+      --mx: 50%;
+      --my: 50%;
+      position: relative;
+      background: var(--glass-fill);
+      color: var(--glass-ink);
+      /* Fallback if JS lens pool hasn't attached yet */
+      backdrop-filter: blur(var(--frost-blur)) saturate(175%);
+      -webkit-backdrop-filter: blur(var(--frost-blur)) saturate(175%);
+      box-shadow:
+        /* Inner top-left incident Fresnel rim */
+        inset var(--light-dx) var(--light-dy) 1.5px rgba(255, 255, 255, calc(0.88 * var(--specular-intensity))),
+        /* Inner opposite internal reflection */
+        inset calc(var(--light-dx) * -0.9) calc(var(--light-dy) * -0.9) 2px var(--glass-rim-secondary),
+        /* Soft convex volume cushion */
+        inset 0 8px 18px -8px var(--glass-inner-glow),
+        inset 0 -8px 16px -8px var(--glass-inner-shade),
+        /* External drop shadow + focused refractive caustic glow underneath! */
+        0 14px 32px -10px rgba(12, 20, 18, 0.28),
+        calc(var(--light-dx) * 4) calc(var(--light-dy) * 5 + 6px) 22px -4px rgba(var(--celadon-rgb), calc(0.45 * var(--caustic-intensity))),
+        calc(var(--light-dx) * 2) calc(var(--light-dy) * 3 + 3px) 10px -3px var(--glass-caustic-warm);
+      will-change: transform, border-radius;
+    }
+
+    /* Razor-sharp directional specular rim ring via mask-composite */
+    .lg-surface::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1.35px;
+      pointer-events: none;
+      opacity: var(--specular-intensity);
+      background: linear-gradient(
+        var(--light-angle),
+        var(--glass-rim-bright) 0%,
+        rgba(255, 255, 255, 0.22) 34%,
+        rgba(var(--celadon-rgb), 0.35) 68%,
+        rgba(255, 255, 255, 0.78) 100%
+      );
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
+
+    /* Interactive cursor-following liquid sheen */
+    .lg-surface::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: calc(0.55 * var(--specular-intensity));
+      background: radial-gradient(
+        130px circle at var(--mx) var(--my),
+        rgba(255, 255, 255, 0.42) 0%,
+        rgba(255, 255, 255, 0.08) 42%,
+        transparent 72%
+      );
+      transition: opacity 0.2s ease;
+    }
+
+    html[data-theme="nocturne"] .lg-surface::after {
+      background: radial-gradient(
+        140px circle at var(--mx) var(--my),
+        rgba(195, 245, 236, 0.26) 0%,
+        rgba(111, 179, 168, 0.07) 44%,
+        transparent 74%
+      );
+    }
+
+    /* Liquid Glass Variants */
+    .lg-navbar {
+      border-radius: 999px;
+      padding: 9px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .lg-rail {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 4px;
+      border-radius: 999px;
+      gap: 2px;
+    }
+
+    .lg-rail-droplet {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 4px;
+      width: 88px;
+      border-radius: 999px;
+      background: rgba(var(--celadon-rgb), 0.24);
+      box-shadow:
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.85),
+        inset 0 -2px 5px rgba(var(--celadon-rgb), 0.35),
+        0 4px 14px rgba(var(--celadon-rgb), 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      pointer-events: none;
+      z-index: 0;
+      transform-origin: center;
+    }
+
+    html[data-theme="nocturne"] .lg-rail-droplet {
+      background: rgba(var(--celadon-rgb), 0.28);
+      border-color: rgba(210, 248, 240, 0.55);
+    }
+
+    .lg-rail-btn {
+      position: relative;
+      z-index: 1;
+      height: 34px;
+      padding: 0 15px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 620;
+      color: var(--glass-ink);
+      opacity: 0.78;
+      transition: opacity 0.18s ease;
+    }
+
+    .lg-rail-btn.active {
+      opacity: 1;
+      font-weight: 700;
+    }
+
+    /* Liquid Glass Buttons */
+    .lg-btn {
+      height: 44px;
+      padding: 0 20px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      font-size: 13.5px;
+      font-weight: 640;
+      letter-spacing: -0.01em;
+      cursor: grab;
+    }
+
+    .lg-btn:active {
+      cursor: grabbing;
+    }
+
+    .lg-btn-celadon {
+      background: linear-gradient(
+        145deg,
+        rgba(var(--celadon-rgb), 0.62) 0%,
+        rgba(var(--celadon-rgb), 0.38) 100%
+      );
+      color: #f7fbf9;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+    }
+
+    html[data-theme="nocturne"] .lg-btn-celadon {
+      background: linear-gradient(
+        145deg,
+        rgba(var(--celadon-rgb), 0.48) 0%,
+        rgba(var(--celadon-rgb), 0.24) 100%
+      );
+      color: #f2fbf9;
+    }
+
+    .lg-btn-amber {
+      background: linear-gradient(
+        145deg,
+        rgba(var(--amber-rgb), 0.56) 0%,
+        rgba(var(--amber-rgb), 0.32) 100%
+      );
+      color: #fffaf5;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+    }
+
+    .lg-btn-icon {
+      width: 44px;
+      padding: 0;
+      border-radius: 50%;
+    }
+
+    /* Liquid Glass Showcase Grid */
+    .lg-showcase-grid {
+      margin-top: 120px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.95fr 0.95fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 1020px) {
+      .lg-showcase-grid {
+        grid-template-columns: 1fr;
+        margin-top: 20px;
+      }
+      .backdrop-poster-marquee {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .lg-card {
+      border-radius: 24px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .lg-card-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      opacity: 0.75;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .lg-btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    /* Gooey Metaball Coalescence Cluster */
+    .goo-cluster-stage {
+      position: relative;
+      height: 62px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .goo-blobs-layer {
+      position: absolute;
+      inset: -12px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      filter: url(#metaball-goo);
+      pointer-events: none;
+    }
+
+    .goo-blob-proxy {
+      height: 44px;
+      border-radius: 999px;
+      background: rgba(var(--celadon-rgb), 0.78);
+      box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.65);
+      transition: transform 0.04s linear;
+    }
+
+    .goo-real-btn {
+      position: relative;
+      z-index: 2;
+      height: 44px;
+      padding: 0 18px;
+      border-radius: 999px;
+      color: #f7fbf9;
+      font-weight: 650;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      background: rgba(255, 255, 255, 0.08);
+      cursor: grab;
+    }
+
+    /* Wi-Fi Theater QR Glass Popover */
+    .lg-popover {
+      border-radius: 22px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .qr-matrix-mini {
+      width: 82px;
+      height: 82px;
+      border-radius: 12px;
+      background: #f6f3ec;
+      padding: 7px;
+      border: 1px solid rgba(24, 32, 29, 0.16);
+      flex: none;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 2px;
+    }
+
+    .qr-matrix-mini i {
+      display: block;
+      background: #18201d;
+      border-radius: 1.5px;
+    }
+
+    .qr-matrix-mini i.off {
+      background: transparent;
+    }
+
+    /* Draggable Optical Inspection Lens */
+    .optical-loupe {
+      position: absolute;
+      right: 34px;
+      top: 94px;
+      z-index: 30;
+      width: 168px;
+      height: 168px;
+      border-radius: 50%;
+      cursor: grab;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 14px;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .optical-loupe:active {
+      cursor: grabbing;
+    }
+
+    .optical-loupe-crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 22px;
+      height: 22px;
+      transform: translate(-50%, -50%);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .optical-loupe-badge {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 3px 9px;
+      border-radius: 99px;
+      background: rgba(15, 22, 20, 0.56);
+      color: #f6f3ec;
+      backdrop-filter: blur(4px);
+    }
+
+    /* =========================================================================
+       PILLAR 02 · CARVED DITCH DEPTH & ABANDONED TEMPLE RELIC STONE ENGINE
+       Deep Recessed Trenches + 3D Extruded Beveled Keycaps + Branched Tectonic
+       Temple Wall Cracks + Twin-Pass Chisel Relief + Limestone/Basalt Grain
+       ========================================================================= */
+    .relic-monolith-stage {
+      position: relative;
+      border-radius: 14px;
+      background:
+        radial-gradient(900px 420px at 18% 0%, var(--stone-slab-hi) 0%, transparent 72%),
+        linear-gradient(172deg, var(--stone-slab-hi) 0%, var(--stone-slab) 54%, var(--stone-slab-lo) 100%);
+      border: 1.5px solid var(--rule-strong);
+      box-shadow:
+        inset 0 2px 0 var(--cap-bevel-hi),
+        inset 0 -3px 0 var(--cap-bevel-lo),
+        0 26px 54px -22px rgba(0, 0, 0, 0.42);
+      padding: 26px;
+      overflow: hidden;
+      isolation: isolate;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Optional 3D Architectural Tilt Inspection Mode! */
+    .relic-monolith-stage.tilt-3d {
+      transform: perspective(1150px) rotateX(22deg) rotateZ(-1.5deg) scale(0.98);
+      box-shadow:
+        inset 0 2px 0 var(--cap-bevel-hi),
+        0 10px 0 var(--cap-skirt-2),
+        0 18px 0 var(--cap-skirt-3),
+        0 42px 70px -16px rgba(0, 0, 0, 0.58);
+    }
+
+    /* Pitted Limestone / Basalt Procedural Grain Overlay */
+    .stone-grain-coat {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      filter: url(#stone-relief-grain);
+      opacity: calc(var(--stone-filter-opacity) * var(--stone-grain) * 1.8);
+      mix-blend-mode: var(--stone-filter-blend);
+    }
+
+    /* Ashlar Ancient Stone Block Courses (subtle masonry seams) */
+    .ashlar-seams {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: calc(0.26 * var(--crack-density));
+      background-image:
+        linear-gradient(to bottom, var(--crack-core) 1px, transparent 1px),
+        linear-gradient(to bottom, transparent 1px, var(--crack-lip) 2px, transparent 2px);
+      background-size: 100% 118px;
+    }
+
+    /* Procedural SVG Temple Wall Cracks Overlay */
+    .crack-svg-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 3;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .relic-content {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* ---- THE CARVED RECESSED DITCH ("TRENCH") ---- */
+    .ditch-trench {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: var(--ditch-moat);
+      padding-bottom: calc(var(--ditch-moat) + var(--cap-skirt) * 0.85);
+      border-radius: 9px;
+      background:
+        /* Subtle diagonal chisel marks on the sunken ditch floor */
+        repeating-linear-gradient(
+          -45deg,
+          rgba(0, 0, 0, 0.045) 0px,
+          rgba(0, 0, 0, 0.045) 2px,
+          transparent 2px,
+          transparent 7px
+        ),
+        linear-gradient(180deg, var(--bg-ditch-wall) 0%, var(--bg-ditch-floor) 38%, var(--bg-hollow-deep) 100%);
+      border-top: 2px solid var(--ditch-upper-cut);
+      border-left: 1.5px solid var(--ditch-upper-cut);
+      border-right: 1.5px solid color-mix(in srgb, var(--ditch-upper-cut) 55%, var(--ditch-lip-light));
+      border-bottom: 2px solid var(--ditch-lip-light);
+      box-shadow:
+        /* Deep vertical cliff shadow cast into the ditch */
+        inset var(--light-dx) var(--ditch-depth) calc(var(--ditch-depth) * 1.65) var(--ditch-ao-strong),
+        inset 0 2px 3px var(--ditch-ao-strong),
+        inset 0 -2px 4px var(--ditch-ao-soft),
+        /* Outer bottom lip sun catchlight */
+        0 2px 0 var(--ditch-lip-light);
+    }
+
+    .ditch-trench-block {
+      display: flex;
+      width: 100%;
+    }
+
+    /* ---- 3D PHYSICAL BEVELED KEYCAP / TAB BUTTON INSIDE THE DITCH ---- */
+    .ditch-cap {
+      position: relative;
+      height: 38px;
+      padding: 0 16px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, var(--cap-face-top) 0%, var(--cap-face-bot) 100%);
+      color: var(--ink-2);
+      font-size: 13px;
+      font-weight: 620;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid color-mix(in srgb, var(--rule-strong) 72%, #000 28%);
+      /* Real 3D extruded skirt + top chamfer bevel + ambient floor shadow */
+      transform: translateY(0);
+      box-shadow:
+        inset 0 1.5px 0 var(--cap-bevel-hi),
+        inset 1px 0 0 var(--cap-bevel-hi),
+        inset -1px -1.5px 0 var(--cap-bevel-lo),
+        0 calc(var(--cap-skirt) * 0.34) 0 var(--cap-skirt-1),
+        0 calc(var(--cap-skirt) * 0.68) 0 var(--cap-skirt-2),
+        0 var(--cap-skirt) 0 var(--cap-skirt-3),
+        0 calc(var(--cap-skirt) + 4px) 9px var(--ditch-ao-strong);
+      transition:
+        transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1.15),
+        box-shadow 0.12s ease,
+        color 0.14s ease,
+        background 0.14s ease;
+      overflow: hidden;
+    }
+
+    /* Subtle weathered corner chip notch on stone caps */
+    .ditch-cap::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 7px;
+      height: 7px;
+      background: linear-gradient(225deg, var(--crack-chip) 0 46%, transparent 50%);
+      opacity: var(--crack-density);
+      pointer-events: none;
+    }
+
+    .ditch-cap:hover:not(.active):not(:active) {
+      color: var(--ink-1);
+      transform: translateY(calc(var(--cap-skirt) * 0.18));
+      box-shadow:
+        inset 0 1.5px 0 var(--cap-bevel-hi),
+        inset 1px 0 0 var(--cap-bevel-hi),
+        inset -1px -1.5px 0 var(--cap-bevel-lo),
+        0 calc(var(--cap-skirt) * 0.26) 0 var(--cap-skirt-1),
+        0 calc(var(--cap-skirt) * 0.56) 0 var(--cap-skirt-2),
+        0 calc(var(--cap-skirt) * 0.82) 0 var(--cap-skirt-3),
+        0 calc(var(--cap-skirt) + 2px) 6px var(--ditch-ao-strong);
+    }
+
+    /* Pressed or Active Latched State: physically sunken down INTO the ditch! */
+    .ditch-cap:active,
+    .ditch-cap.active {
+      color: var(--ink-1);
+      font-weight: 700;
+      transform: translateY(calc(var(--cap-skirt) * 0.82));
+      background: linear-gradient(180deg, var(--cap-face-bot) 0%, var(--stone-slab-lo) 100%);
+      border-color: var(--celadon);
+      box-shadow:
+        inset 0 2px 5px rgba(0, 0, 0, 0.18),
+        inset 0 0 0 1px rgba(var(--celadon-rgb), 0.35),
+        0 calc(var(--cap-skirt) * 0.18) 0 var(--cap-skirt-3),
+        0 2px 3px var(--ditch-ao-soft);
+    }
+
+    /* Engraved Celadon Mineral Inlay Pip on Active Ditch Tabs */
+    .cap-inlay-pip {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--bg-ditch-floor);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65), 0 1px 0 var(--cap-bevel-hi);
+      transition: all 0.16s ease;
+    }
+
+    .ditch-cap.active .cap-inlay-pip {
+      background: var(--celadon);
+      box-shadow:
+        0 0 8px rgba(var(--celadon-rgb), 0.72),
+        inset 0 1px 1px rgba(255, 255, 255, 0.6);
+    }
+
+    /* Primary Celadon Stone Slab CTA */
+    .ditch-cap-primary {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--celadon) 88%, #fff 12%) 0%, var(--celadon) 100%);
+      color: var(--ink-on-accent);
+      border-color: color-mix(in srgb, var(--celadon) 65%, #000 35%);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.38),
+        0 calc(var(--cap-skirt) * 0.34) 0 color-mix(in srgb, var(--celadon) 76%, #000 24%),
+        0 calc(var(--cap-skirt) * 0.68) 0 color-mix(in srgb, var(--celadon) 60%, #000 40%),
+        0 var(--cap-skirt) 0 color-mix(in srgb, var(--celadon) 45%, #000 55%),
+        0 calc(var(--cap-skirt) + 4px) 10px var(--ditch-ao-strong);
+    }
+
+    .ditch-cap-primary:hover:not(:active) {
+      color: var(--ink-on-accent);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+        0 calc(var(--cap-skirt) * 0.26) 0 color-mix(in srgb, var(--celadon) 76%, #000 24%),
+        0 calc(var(--cap-skirt) * 0.56) 0 color-mix(in srgb, var(--celadon) 60%, #000 40%),
+        0 calc(var(--cap-skirt) * 0.82) 0 color-mix(in srgb, var(--celadon) 45%, #000 55%),
+        0 calc(var(--cap-skirt) + 2px) 8px var(--ditch-ao-strong);
+    }
+
+    .ditch-cap-primary:active {
+      color: var(--ink-on-accent);
+      background: var(--celadon-hover);
+      transform: translateY(calc(var(--cap-skirt) * 0.84));
+      box-shadow:
+        inset 0 2px 6px rgba(0, 0, 0, 0.38),
+        0 1px 0 color-mix(in srgb, var(--celadon) 45%, #000 55%);
+    }
+
+    /* Relic Showcase 3-Column Layout */
+    .relic-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 0.95fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 1020px) {
+      .relic-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .relic-plaque {
+      position: relative;
+      border-radius: 10px;
+      padding: 18px;
+      background: linear-gradient(168deg, var(--stone-slab-hi) 0%, var(--stone-slab) 100%);
+      border: 1px solid var(--rule-strong);
+      box-shadow:
+        inset 0 1.5px 0 var(--cap-bevel-hi),
+        inset 0 -2px 0 var(--cap-bevel-lo),
+        0 4px 0 var(--cap-skirt-2),
+        0 12px 24px -10px rgba(0, 0, 0, 0.28);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow: hidden;
+    }
+
+    .relic-plaque-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Carved Stone Episode Matrix inside a Deep Basin Ditch */
+    .ditch-matrix-basin {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .ditch-ep-key {
+      height: 46px;
+      padding: 4px 8px;
+      flex-direction: column;
+      gap: 1px;
+      font-family: var(--font-mono);
+    }
+
+    .ditch-ep-key b {
+      font-size: 13px;
+      line-height: 1.1;
+    }
+
+    .ditch-ep-key small {
+      font-size: 9px;
+      opacity: 0.72;
+      text-transform: uppercase;
+    }
+
+    /* Sunken Chiseled Search Hollow */
+    .ditch-search-well {
+      width: 100%;
+      padding: 4px 12px;
+      height: 44px;
+      border-radius: 8px;
+      background: var(--bg-ditch-floor);
+      border-top: 2px solid var(--ditch-upper-cut);
+      border-left: 1.5px solid var(--ditch-upper-cut);
+      border-right: 1px solid var(--rule);
+      border-bottom: 2px solid var(--ditch-lip-light);
+      box-shadow:
+        inset 0 var(--ditch-depth) calc(var(--ditch-depth) * 1.5) var(--ditch-ao-strong),
+        inset 0 2px 3px var(--ditch-ao-strong);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .ditch-search-well input {
+      flex: 1;
+      border: 0;
+      background: transparent;
+      outline: none;
+      font-size: 13.5px;
+      color: var(--ink-1);
+    }
+
+    /* Engraved Stone Progress Pips */
+    .stone-pips-row {
+      display: flex;
+      gap: 4px;
+      padding: 5px;
+      border-radius: 6px;
+      background: var(--bg-ditch-floor);
+      box-shadow: inset 0 2px 4px var(--ditch-ao-strong);
+    }
+
+    .stone-pip {
+      flex: 1;
+      height: 8px;
+      border-radius: 2px;
+      background: var(--bg-hollow-deep);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+    }
+
+    .stone-pip.done {
+      background: var(--celadon);
+      box-shadow: 0 0 6px rgba(var(--celadon-rgb), 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    }
+
+    /* =========================================================================
+       SHOWCASE 03 · LIVE EPISODE DESK MINI-STUDIO SIMULATOR
+       Switchable in real-time between Liquid Glass, Carved Temple Stone & Hybrid!
+       ========================================================================= */
+    .sim-frame {
+      position: relative;
+      border-radius: 18px;
+      border: 1.5px solid var(--rule-strong);
+      overflow: hidden;
+      background: var(--bg-firn);
+      box-shadow: 0 28px 64px -24px rgba(0, 0, 0, 0.42);
+      min-height: 620px;
+      isolation: isolate;
+    }
+
+    .sim-hero-banner {
+      position: relative;
+      z-index: 15;
+      height: 220px;
+      background-image:
+        linear-gradient(180deg, rgba(16, 22, 20, 0.16) 0%, var(--bg-firn) 100%),
+        url("./public/harbor.jpg");
+      background-size: cover;
+      background-position: center 32%;
+      padding: 16px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .sim-body {
+      position: relative;
+      z-index: 3;
+      margin-top: -54px;
+      padding: 0 22px 26px;
+      display: grid;
+      grid-template-columns: 1.35fr 0.9fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 960px) {
+      .sim-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .sim-catalog-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .sim-catalog-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .sim-anime-card {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+      text-align: left;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+
+    .sim-anime-art {
+      height: 112px;
+      border-radius: 8px;
+      padding: 8px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .sim-anime-art span {
+      background: rgba(12, 18, 16, 0.74);
+      padding: 2px 6px;
+      border-radius: 4px;
+      backdrop-filter: blur(4px);
+    }
+
+    .sim-anime-title {
+      font-weight: 650;
+      font-size: 13px;
+      line-height: 1.25;
+      color: var(--ink-1);
+    }
+
+    .sim-anime-sub {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+    }
+
+    .sim-anime-card.selected {
+      outline: 2px solid var(--celadon);
+      outline-offset: 1px;
+    }
+
+    /* =========================================================================
+       RIGHT SIDEBAR: LIVE SLIDERS & PRESETS CONTROL DECK
+       ========================================================================= */
+    .control-deck {
+      position: sticky;
+      top: 72px;
+      max-height: calc(100vh - 88px);
+      overflow-y: auto;
+      background: var(--bg-crust);
+      border: 1px solid var(--rule-strong);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 18px 42px -18px rgba(0, 0, 0, 0.28);
+      scrollbar-width: thin;
+    }
+
+    .deck-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .deck-head strong {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 620;
+    }
+
+    .preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .preset-chip {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid var(--rule);
+      background: var(--bg-firn);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      transition: all 0.14s ease;
+    }
+
+    .preset-chip:hover,
+    .preset-chip.active {
+      border-color: var(--celadon);
+      background: var(--celadon-soft);
+      color: var(--celadon);
+      font-weight: 600;
+    }
+
+    .deck-group {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding: 11px;
+      border-radius: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--rule);
+    }
+
+    .deck-group-title {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--celadon);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .slider-label-line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 560;
+      color: var(--ink-1);
+    }
+
+    .slider-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--celadon);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 99px;
+      background: var(--bg-hollow-deep);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--celadon);
+      border: 2px solid var(--bg-crust);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+      cursor: grab;
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    .deck-toggle-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-1);
+      padding-top: 2px;
+    }
+
+    .deck-toggle-line input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--celadon);
+      cursor: pointer;
+    }
+
+    /* Toast Feedback */
+    .studio-toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      z-index: 500;
+      padding: 10px 18px;
+      border-radius: 99px;
+      background: var(--ink-1);
+      color: var(--bg-crust);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32);
+    }
+
+    .studio-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .liquid-stage.drift-active .liquid-backdrop-photo,
+      .liquid-stage.drift-active .liquid-refract-ribs {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================================
+       HIDDEN SVG OPTICAL & PROCEDURAL MATERIAL FILTER DEFINITIONS
+       1. Dynamic Per-Size SDF Meniscus Lens + RGB Chromatic Dispersion Pool
+       2. Metaball Viscous Coalescence Filter (#metaball-goo)
+       3. Limestone / Basalt Pitted Stone Relief Filter (#stone-relief-grain)
+       ========================================================================= -->
+  <svg width="0" height="0" style="position:fixed; left:-9999px; top:-9999px; pointer-events:none;" aria-hidden="true">
+    <defs id="optical-filter-defs">
+      <!-- Metaball Gooey Meniscus Coalescence -->
+      <filter id="metaball-goo" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+        <feGaussianBlur id="goo-blur" in="SourceGraphic" stdDeviation="9" result="blur" />
+        <feColorMatrix id="goo-matrix" in="blur" mode="matrix"
+          values="1 0 0 0 0
+                  0 1 0 0 0
+                  0 0 1 0 0
+                  0 0 0 21 -9" result="goo" />
+        <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+      </filter>
+
+      <!-- Pitted Ancient Temple Limestone / Basalt Micro-Relief -->
+      <filter id="stone-relief-grain" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="4" seed="19" result="finePores" />
+        <feTurbulence type="turbulence" baseFrequency="0.045" numOctaves="3" seed="7" result="weatherPatches" />
+        <feBlend in="finePores" in2="weatherPatches" mode="multiply" result="combinedStone" />
+        <feDiffuseLighting in="combinedStone" lighting-color="#ffffff" surfaceScale="1.9" result="litStone">
+          <feDistantLight id="stone-distant-light" azimuth="132" elevation="42" />
+        </feDiffuseLighting>
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- =========================================================================
+       STICKY STUDIO TOP CHROME
+       ========================================================================= -->
+  <header class="studio-topbar">
+    <div class="studio-topbar-inner">
+      <div class="studio-brand">
+        <!-- Episode Desk Official Topographic Firn Seal -->
+        <svg width="34" height="34" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <rect x="2.5" y="2.5" width="43" height="43" rx="6" fill="var(--bg-crust)" stroke="var(--ink-1)" stroke-width="2"/>
+          <path d="M6 6H42V24.5C34 21 26 28.5 17 26C12 24.6 8.8 25.5 6 27V6Z" fill="var(--ink-1)"/>
+          <rect x="18" y="11" width="12" height="7.5" rx="1" stroke="var(--bg-crust)" stroke-width="1.5"/>
+          <circle cx="35" cy="14.5" r="2.5" fill="var(--celadon)"/>
+          <path d="M8 32.5C16 29.5 26 35 40 30.5" stroke="var(--celadon)" stroke-width="1.8"/>
+          <path d="M8 37.5C18 35.2 28 39.2 40 36" stroke="var(--ink-1)" stroke-width="1.2" stroke-dasharray="2 2.2"/>
+        </svg>
+        <div class="studio-brand-title">
+          <strong>Episode Desk · Optical &amp; Relic UI Lab</strong>
+          <span>STANDALONE R&amp;D PREVIEW · FIRN (LIGHT) &amp; NOCTURNE (DARK)</span>
+        </div>
+      </div>
+
+      <nav class="studio-mode-tabs" role="tablist" aria-label="Preview Showcases">
+        <button type="button" class="studio-mode-tab active" data-view-filter="all" role="tab" aria-selected="true">
+          <span class="mode-num">ALL</span> Compare Both + Simulator
+        </button>
+        <button type="button" class="studio-mode-tab" data-view-filter="liquid" role="tab" aria-selected="false">
+          <span class="mode-num">01</span> Liquid Glass UI
+        </button>
+        <button type="button" class="studio-mode-tab" data-view-filter="relic" role="tab" aria-selected="false">
+          <span class="mode-num">02</span> Carved Ditch &amp; Temple Cracks
+        </button>
+        <button type="button" class="studio-mode-tab" data-view-filter="simulator" role="tab" aria-selected="false">
+          <span class="mode-num">03</span> Live App Simulator
+        </button>
+      </nav>
+
+      <div class="studio-topbar-right">
+        <div class="theme-switch-pill" role="group" aria-label="Theme Switcher">
+          <button type="button" class="active" data-set-theme="firn">☀ Firn Light</button>
+          <button type="button" data-set-theme="nocturne">☾ Nocturne Dark</button>
+        </div>
+        <button type="button" class="ctrl-toggle-btn" id="toggle-deck-btn" title="Show or hide physics sliders">
+          ⚙ Sliders
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       MAIN STUDIO WORKSPACE
+       ========================================================================= -->
+  <div class="studio-workspace">
+    <main class="showcase-column">
+
+      <!-- Research Feasibility Executive Summary -->
+      <section class="research-brief-card" aria-label="Feasibility Research Findings">
+        <div class="brief-pillar">
+          <span class="brief-pillar-tag">✓ Verified Native in Brave</span>
+          <strong>Snell's-Law Refraction &amp; Prism</strong>
+          <p>Real SDF convex meniscus normal maps + 3-channel RGB <code>feDisplacementMap</code> bend background pixels &amp; split spectral fringes at curved edges.</p>
+        </div>
+        <div class="brief-pillar">
+          <span class="brief-pillar-tag">✓ 60fps Hooke's-Law Spring</span>
+          <strong>Stretchy Liquid Blobbiness</strong>
+          <p>Press &amp; drag any glass button, tab, or popover to stretch it along your pull vector with volume-preserving squish—releasing snaps it home.</p>
+        </div>
+        <div class="brief-pillar">
+          <span class="brief-pillar-tag">✓ Multi-Plane 3D Geometry</span>
+          <strong>Recessed Ditch &amp; Extruded Caps</strong>
+          <p>Tabs sit inside sunken chiseled trenches with visible cliff walls, moat floor occlusion, 3D side skirts, and physical press travel.</p>
+        </div>
+        <div class="brief-pillar">
+          <span class="brief-pillar-tag">✓ Procedural Tectonic SVG</span>
+          <strong>Abandoned Temple Wall Cracks</strong>
+          <p>Seeded branched rock fractures, spalled corner chips, celadon mineral veins &amp; sunlit/moonlit chisel lips respond live to light angle.</p>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SHOWCASE 01: OPTICAL LIQUID GLASS UI (BUTTONS, RAILS, POPOVERS, LOUPE)
+           ===================================================================== -->
+      <section class="lab-section" data-section="liquid">
+        <div class="lab-section-head">
+          <div>
+            <span class="lab-eyebrow">01 · Optical Liquid Glass &amp; Elastic Meniscus Physics</span>
+            <h2 class="lab-title">Refractive Liquid Glass UI</h2>
+            <p class="lab-subtitle">
+              Drag the <strong>Optical Inspection Lens</strong> across the harbor artwork, click tabs to watch the liquid droplet stretch mid-flight, or <strong>grab &amp; pull any button or popover</strong> to feel elastic surface tension snap it back into place.
+            </p>
+          </div>
+          <div class="lab-head-tools">
+            <button type="button" class="mini-tool-pill active" id="btn-toggle-drift">🌊 Backdrop Motion: On</button>
+            <button type="button" class="mini-tool-pill" id="btn-pulse-blobs">💧 Pluck All Blobs</button>
+          </div>
+        </div>
+
+        <div class="liquid-stage drift-active" id="liquid-stage">
+          <!-- Refractable Background World -->
+          <div class="liquid-backdrop-world">
+            <div class="liquid-backdrop-photo"></div>
+            <div class="liquid-refract-ribs"></div>
+            <div class="backdrop-poster-marquee">
+              <div class="backdrop-poster-tile" style="background: linear-gradient(135deg, #1f665e 0%, #123538 100%);">
+                <span>EPISODE 28 · 1080P SUB</span>
+                <strong>Frieren: Beyond Journey's End</strong>
+              </div>
+              <div class="backdrop-poster-tile" style="background: linear-gradient(135deg, #b85d3b 0%, #4b2218 100%);">
+                <span>EPISODE 148 · BD REMUX</span>
+                <strong>Hunter × Hunter (2011)</strong>
+              </div>
+              <div class="backdrop-poster-tile" style="background: linear-gradient(135deg, #2b5876 0%, #19243b 100%);">
+                <span>4K HDR · DUAL AUDIO</span>
+                <strong>Dune: Part Two</strong>
+              </div>
+              <div class="backdrop-poster-tile" style="background: linear-gradient(135deg, #3c6e57 0%, #182b24 100%);">
+                <span>SEASON 01 · COMPLETE</span>
+                <strong>Delicious in Dungeon</strong>
+              </div>
+            </div>
+            <div class="backdrop-refract-specimen" aria-hidden="true">
+              <div class="refract-specimen-band">
+                <span>FIRN OPTICS · n = 1.52</span>
+                <span>REFRACTION</span>
+              </div>
+              <div class="refract-specimen-band" style="background: repeating-linear-gradient(45deg, rgba(var(--amber-rgb), 0.18) 0 10px, transparent 10px 22px);">
+                <span>ABBE PRISM · RGB</span>
+                <span>DISPERSION</span>
+              </div>
+              <div class="refract-specimen-band">
+                <span>CAUSTIC MENISCUS</span>
+                <span>LIQUID LENS</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Draggable Pure Optical Glass Inspection Loupe -->
+          <div class="optical-loupe lg-surface" id="optical-loupe" data-refract-lens="circle">
+            <div class="optical-loupe-crosshair"></div>
+            <span class="optical-loupe-badge">✥ Drag Lens Over Text</span>
+          </div>
+
+          <!-- Foreground Interactive Liquid Glass UI Components -->
+          <div class="liquid-stage-content">
+            <!-- Floating Liquid Glass Navbar -->
+            <div class="lg-navbar lg-surface" data-refract-lens="pill" data-elastic="0.35">
+              <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                <strong style="font-family:var(--font-display); font-size:19px; padding-left:8px; letter-spacing:-0.03em;">
+                  Episode Desk
+                </strong>
+                <!-- Segmented Provider Rail with Viscous Sliding Droplet -->
+                <div class="lg-rail lg-surface" id="lg-provider-rail" data-refract-lens="pill">
+                  <div class="lg-rail-droplet" id="lg-rail-droplet"></div>
+                  <button type="button" class="lg-rail-btn active" data-rail-idx="0">Anime</button>
+                  <button type="button" class="lg-rail-btn" data-rail-idx="1">Movies &amp; Series</button>
+                  <button type="button" class="lg-rail-btn" data-rail-idx="2">All Sources</button>
+                </div>
+              </div>
+
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="lg-btn lg-surface" data-refract-lens="pill" data-elastic="1" style="height:36px; padding:0 14px; font-size:12.5px;">
+                  🔍 Search <code>/</code>
+                </button>
+                <button type="button" class="lg-btn lg-btn-celadon lg-surface" data-refract-lens="pill" data-elastic="1" style="height:36px; padding:0 14px; font-size:12.5px;">
+                  ⚡ Queue · 68%
+                </button>
+              </div>
+            </div>
+
+            <!-- 3-Card Interactive Component Matrix -->
+            <div class="lg-showcase-grid">
+              <!-- Card 1: Elastic Liquid Buttons & Metaball Coalescence -->
+              <div class="lg-card lg-surface" data-refract-lens="card" data-elastic="0.3">
+                <div class="lg-card-label">
+                  <span>Buttons &amp; Elastic Stretch</span>
+                  <span>Grab &amp; Pull Any Pill ↗</span>
+                </div>
+
+                <div class="lg-btn-row">
+                  <button type="button" class="lg-btn lg-btn-celadon lg-surface" data-refract-lens="pill" data-elastic="1.15">
+                    ⬇ Download 12 Episodes
+                  </button>
+                  <button type="button" class="lg-btn lg-surface" data-refract-lens="pill" data-elastic="1.15">
+                    ▶ Preview
+                  </button>
+                  <button type="button" class="lg-btn lg-btn-amber lg-surface" data-refract-lens="pill" data-elastic="1.15">
+                    ★ Watchlist
+                  </button>
+                  <button type="button" class="lg-btn lg-btn-icon lg-surface" data-refract-lens="circle" data-elastic="1.35" aria-label="Settings">
+                    ⚙
+                  </button>
+                </div>
+
+                <div class="lg-card-label" style="margin-top:6px;">
+                  <span>Viscous Metaball Coalescence</span>
+                  <span>Drag Adjacent Droplets Together</span>
+                </div>
+
+                <!-- Gooey Metaball Action Cluster -->
+                <div class="goo-cluster-stage" id="goo-cluster">
+                  <div class="goo-blobs-layer" id="goo-proxies">
+                    <div class="goo-blob-proxy" style="width:112px;"></div>
+                    <div class="goo-blob-proxy" style="width:98px;"></div>
+                    <div class="goo-blob-proxy" style="width:44px;"></div>
+                  </div>
+                  <button type="button" class="goo-real-btn" data-elastic="1.35" data-goo-idx="0" style="width:112px; justify-content:center;">
+                    1080p · Sub
+                  </button>
+                  <button type="button" class="goo-real-btn" data-elastic="1.35" data-goo-idx="1" style="width:98px; justify-content:center;">
+                    Turbo · 16×
+                  </button>
+                  <button type="button" class="goo-real-btn" data-elastic="1.5" data-goo-idx="2" style="width:44px; padding:0; justify-content:center;">
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <!-- Card 2: Wi-Fi Theater QR & PIN Refractive Popover -->
+              <div class="lg-popover lg-surface" data-refract-lens="card" data-elastic="0.65">
+                <div class="lg-card-label">
+                  <span>● Firn Theater Live Popover</span>
+                  <span>PORT 4318</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:13px;">
+                  <div class="qr-matrix-mini" id="lg-qr-mini" aria-hidden="true"></div>
+                  <div style="display:flex; flex-direction:column; gap:6px; min-width:0;">
+                    <code style="font-family:var(--font-mono); font-size:11.5px; word-break:break-all;">
+                      http://192.168.1.42:4318
+                    </code>
+                    <div style="font-family:var(--font-mono); font-size:11px;">
+                      PAIRING PIN: <strong style="font-size:14px; letter-spacing:0.14em; color:var(--celadon);">4829</strong>
+                    </div>
+                    <div style="display:flex; gap:7px; margin-top:2px;">
+                      <button type="button" class="lg-btn lg-surface" data-refract-lens="pill" data-elastic="1.1" data-toast="Copied LAN Theater URL!" style="height:32px; padding:0 12px; font-size:11.5px;">
+                        Copy URL
+                      </button>
+                      <button type="button" class="lg-btn lg-btn-celadon lg-surface" data-refract-lens="pill" data-elastic="1.1" data-toast="Rotated Theater PIN → 9104" style="height:32px; padding:0 12px; font-size:11.5px;">
+                        Rotate
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Card 3: Liquid Dropdown Menu & Live Chunk Telemetry -->
+              <div class="lg-card lg-surface" data-refract-lens="card" data-elastic="0.55">
+                <div class="lg-card-label">
+                  <span>Glass Popover Menu &amp; Telemetry</span>
+                  <span>84.2 MB/s</span>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                  <button type="button" class="lg-btn lg-surface" data-refract-lens="pill" data-elastic="0.85" style="height:36px; justify-content:space-between; padding:0 14px; font-size:12.5px;">
+                    <span>✓ 1080p Blu-ray · Matroska (.mkv)</span>
+                    <span style="font-family:var(--font-mono); font-size:11px; opacity:0.75;">1.42 GB</span>
+                  </button>
+                  <button type="button" class="lg-btn lg-surface" data-refract-lens="pill" data-elastic="0.85" style="height:36px; justify-content:space-between; padding:0 14px; font-size:12.5px; opacity:0.84;">
+                    <span>720p Web-DL · Sidecar .srt</span>
+                    <span style="font-family:var(--font-mono); font-size:11px; opacity:0.75;">690 MB</span>
+                  </button>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:6px; padding-top:4px;">
+                  <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:11px;">
+                    <span>Frieren — Ep 28 (16 chunks)</span>
+                    <span>ETA 00:09</span>
+                  </div>
+                  <div style="height:9px; border-radius:99px; background:rgba(0,0,0,0.18); overflow:hidden; padding:1.5px;">
+                    <div style="width:74%; height:100%; border-radius:99px; background:linear-gradient(90deg, var(--celadon), #7be3d2); box-shadow:0 0 12px rgba(var(--celadon-rgb), 0.7);"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SHOWCASE 02: CARVED DITCH DEPTH & ABANDONED TEMPLE STONE CRACKS UI
+           ===================================================================== -->
+      <section class="lab-section" data-section="relic">
+        <div class="lab-section-head">
+          <div>
+            <span class="lab-eyebrow">02 · Carved Recessed Ditch Depth &amp; Abandoned Temple Wall Cracks</span>
+            <h2 class="lab-title">Sunken Ditch Tabs &amp; Weathered Relic Stone</h2>
+            <p class="lab-subtitle">
+              Tabs and episode keycaps sit physically <strong>down inside chiseled stone ditches</strong> with visible inner cliff walls, moat floor shadow, 3D extruded side skirts, and branched tectonic temple fractures whose beveled edges catch directional light.
+            </p>
+          </div>
+          <div class="lab-head-tools">
+            <button type="button" class="mini-tool-pill" id="btn-toggle-tilt">📐 3D Isometric Ditch View: Off</button>
+            <button type="button" class="mini-tool-pill" id="btn-reseed-cracks">⚡ New Temple Fracture Seed</button>
+          </div>
+        </div>
+
+        <div class="relic-monolith-stage" id="relic-stage" data-crack-surface="monolith">
+          <div class="stone-grain-coat"></div>
+          <div class="ashlar-seams"></div>
+          <svg class="crack-svg-layer" aria-hidden="true"></svg>
+
+          <div class="relic-content">
+            <!-- Top Chiseled Temple Lintel Bar with Deep Recessed Ditch Tabs -->
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+              <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                <!-- Deep Recessed Ditch Provider Rail -->
+                <div class="ditch-trench" role="tablist" aria-label="Carved Ditch Provider Tabs">
+                  <button type="button" class="ditch-cap active" data-ditch-group="provider">
+                    <span class="cap-inlay-pip"></span> Anime
+                  </button>
+                  <button type="button" class="ditch-cap" data-ditch-group="provider">
+                    <span class="cap-inlay-pip"></span> Movies &amp; Series
+                  </button>
+                  <button type="button" class="ditch-cap" data-ditch-group="provider">
+                    <span class="cap-inlay-pip"></span> All Vaults
+                  </button>
+                </div>
+
+                <!-- Recessed Ditch Resolution Selector -->
+                <div class="ditch-trench" role="radiogroup" aria-label="Resolution Ditch Keys">
+                  <button type="button" class="ditch-cap active" data-ditch-group="res">1080p</button>
+                  <button type="button" class="ditch-cap" data-ditch-group="res">720p</button>
+                  <button type="button" class="ditch-cap" data-ditch-group="res">480p</button>
+                </div>
+              </div>
+
+              <!-- Recessed Action Trench -->
+              <div class="ditch-trench">
+                <button type="button" class="ditch-cap" data-toast="Scanned local library folder!">
+                  ⟳ Scan Archive
+                </button>
+                <button type="button" class="ditch-cap ditch-cap-primary" data-toast="Queued selected stone tablets!">
+                  ⬇ Queue 4 Episodes
+                </button>
+              </div>
+            </div>
+
+            <!-- 3-Column Tactile Relic Plaques -->
+            <div class="relic-grid">
+              <!-- Plaque 1: Carved Ditch Episode Matrix -->
+              <div class="relic-plaque" data-crack-surface="plaque">
+                <svg class="crack-svg-layer" aria-hidden="true"></svg>
+                <div class="relic-plaque-label">
+                  <span>Sunken Basin · Episode Keycaps</span>
+                  <span>Click to Latch Into Ditch</span>
+                </div>
+
+                <div class="ditch-search-well">
+                  <span style="color:var(--ink-3); font-family:var(--font-mono); font-size:12px;">⌕</span>
+                  <input type="text" value="1-4, 7" aria-label="Episode range" />
+                  <span style="font-family:var(--font-mono); font-size:10.5px; color:var(--celadon);">4 LATCHED</span>
+                </div>
+
+                <div class="ditch-trench ditch-trench-block">
+                  <div class="ditch-matrix-basin" id="relic-ep-matrix">
+                    <button type="button" class="ditch-cap ditch-ep-key active"><b>01</b><small>Saved</small></button>
+                    <button type="button" class="ditch-cap ditch-ep-key active"><b>02</b><small>Saved</small></button>
+                    <button type="button" class="ditch-cap ditch-ep-key active"><b>03</b><small>1080p</small></button>
+                    <button type="button" class="ditch-cap ditch-ep-key active"><b>04</b><small>1080p</small></button>
+                    <button type="button" class="ditch-cap ditch-ep-key"><b>05</b><small>24m</small></button>
+                    <button type="button" class="ditch-cap ditch-ep-key"><b>06</b><small>24m</small></button>
+                    <button type="button" class="ditch-cap ditch-ep-key active"><b>07</b><small>Queued</small></button>
+                    <button type="button" class="ditch-cap ditch-ep-key"><b>08</b><small>24m</small></button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Plaque 2: Abandoned Temple Tablet Popover & Audio Ditch -->
+              <div class="relic-plaque" data-crack-surface="plaque">
+                <svg class="crack-svg-layer" aria-hidden="true"></svg>
+                <div class="relic-plaque-label">
+                  <span>Chiseled Tablet · Audio &amp; Container</span>
+                  <span>RELIC POPOVER</span>
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:10px;">
+                  <span style="font-size:12px; color:var(--ink-2); font-weight:600;">Audio Track Trench</span>
+                  <div class="ditch-trench" style="width:100%;">
+                    <button type="button" class="ditch-cap active" data-ditch-group="audio" style="flex:1;">
+                      <span class="cap-inlay-pip"></span> Japanese · Sub
+                    </button>
+                    <button type="button" class="ditch-cap" data-ditch-group="audio" style="flex:1;">
+                      <span class="cap-inlay-pip"></span> English · Dub
+                    </button>
+                  </div>
+
+                  <span style="font-size:12px; color:var(--ink-2); font-weight:600;">Acceleration Mode Trench</span>
+                  <div class="ditch-trench" style="width:100%;">
+                    <button type="button" class="ditch-cap" data-ditch-group="accel" style="flex:1;">1× Safe</button>
+                    <button type="button" class="ditch-cap" data-ditch-group="accel" style="flex:1;">8× Bal</button>
+                    <button type="button" class="ditch-cap active" data-ditch-group="accel" style="flex:1;">16× Turbo</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Plaque 3: Engraved Stone Queue Telemetry & Wi-Fi Seal -->
+              <div class="relic-plaque" data-crack-surface="plaque">
+                <svg class="crack-svg-layer" aria-hidden="true"></svg>
+                <div class="relic-plaque-label">
+                  <span>Engraved Transfer Ledger</span>
+                  <span>12 / 16 CHUNKS</span>
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  <strong style="font-family:var(--font-display); font-size:16px;">
+                    Hunter × Hunter (2011) — Ep 71
+                  </strong>
+                  <span style="font-family:var(--font-mono); font-size:11px; color:var(--ink-2);">
+                    918 MB / 1.18 GB · 64.5 MB/s · Matroska Mux
+                  </span>
+                  <div class="stone-pips-row" aria-label="16 parallel download chunks">
+                    <span class="stone-pip done"></span><span class="stone-pip done"></span><span class="stone-pip done"></span><span class="stone-pip done"></span>
+                    <span class="stone-pip done"></span><span class="stone-pip done"></span><span class="stone-pip done"></span><span class="stone-pip done"></span>
+                    <span class="stone-pip done"></span><span class="stone-pip done"></span><span class="stone-pip done"></span><span class="stone-pip done"></span>
+                    <span class="stone-pip"></span><span class="stone-pip"></span><span class="stone-pip"></span><span class="stone-pip"></span>
+                  </div>
+                </div>
+
+                <div style="display:flex; justify-content:space-between; align-items:center; padding-top:6px; border-top:1px dashed var(--rule-strong);">
+                  <span style="font-family:var(--font-mono); font-size:11px; color:var(--ink-2);">
+                    FIRN THEATER PIN <strong style="color:var(--celadon);">4829</strong>
+                  </span>
+                  <div class="ditch-trench" style="padding:4px; padding-bottom:7px;">
+                    <button type="button" class="ditch-cap" style="height:28px; padding:0 10px; font-size:11.5px;" data-toast="Paused active transfer!">
+                      ⏸ Pause
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SHOWCASE 03: FULL INTERACTIVE EPISODE DESK STUDIO SIMULATOR
+           Switch live between: Hybrid (Stone Ditch + Liquid Glass), Pure Liquid Glass,
+           or Pure Carved Temple Relic!
+           ===================================================================== -->
+      <section class="lab-section" data-section="simulator">
+        <div class="lab-section-head">
+          <div>
+            <span class="lab-eyebrow">03 · Interactive Episode Desk Studio Simulator</span>
+            <h2 class="lab-title">See Episode Desk Wearing Each Material System</h2>
+            <p class="lab-subtitle">
+              Test a working mini Episode Desk—switch providers, filter titles, click episodes, and pop open the Theater QR card—while toggling between <strong>Hybrid Synthesis</strong> (carved stone ditches + floating liquid glass lenses), <strong>Pure Liquid Glass</strong>, and <strong>Pure Temple Relic</strong>.
+            </p>
+          </div>
+          <div class="lab-head-tools" role="group" aria-label="Simulator Material Mode">
+            <button type="button" class="mini-tool-pill active" data-sim-mode="hybrid">✦ Hybrid (Relic + Glass)</button>
+            <button type="button" class="mini-tool-pill" data-sim-mode="glass">💧 Pure Liquid Glass</button>
+            <button type="button" class="mini-tool-pill" data-sim-mode="relic">🏛 Pure Temple Relic</button>
+          </div>
+        </div>
+
+        <div class="sim-frame" id="sim-frame" data-crack-surface="monolith">
+          <div class="stone-grain-coat" id="sim-grain-coat"></div>
+          <svg class="crack-svg-layer" id="sim-cracks" aria-hidden="true"></svg>
+
+          <!-- Hero Harbor Header with Floating Navbar -->
+          <div class="sim-hero-banner">
+            <div id="sim-navbar" class="lg-navbar lg-surface" data-refract-lens="pill" style="z-index:20;">
+              <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                <strong style="font-family:var(--font-display); font-size:18px; padding-left:6px;">Episode Desk</strong>
+
+                <!-- Ditch Rail inside Glass or Stone Navbar -->
+                <div class="ditch-trench" id="sim-provider-trench" style="padding:4px; padding-bottom:7px;">
+                  <button type="button" class="ditch-cap active" data-sim-provider="anime" style="height:30px; padding:0 12px; font-size:12px;">
+                    <span class="cap-inlay-pip"></span> Anime
+                  </button>
+                  <button type="button" class="ditch-cap" data-sim-provider="movies" style="height:30px; padding:0 12px; font-size:12px;">
+                    <span class="cap-inlay-pip"></span> Movies &amp; Series
+                  </button>
+                </div>
+              </div>
+
+              <div style="display:flex; align-items:center; gap:8px; position:relative;">
+                <input
+                  type="search"
+                  id="sim-search-input"
+                  placeholder="Filter catalogue…"
+                  aria-label="Filter simulator catalogue"
+                  style="height:34px; width:175px; padding:0 12px; border-radius:99px; border:1px solid var(--rule-strong); background:var(--bg-crust); font-size:12.5px;"
+                />
+                <button type="button" class="lg-btn lg-surface" id="sim-theater-btn" data-refract-lens="pill" data-elastic="1" style="height:34px; padding:0 13px; font-size:12px;">
+                  📺 Theater
+                </button>
+                <!-- Toggleable Floating Liquid Glass Popover inside Simulator -->
+                <div id="sim-theater-pop" class="lg-popover lg-surface" data-refract-lens="card" hidden style="position:absolute; right:0; top:44px; width:260px; z-index:60;">
+                  <div class="lg-card-label">
+                    <span>● Wi-Fi Cinema Ready</span>
+                    <span>PIN 4829</span>
+                  </div>
+                  <div style="font-family:var(--font-mono); font-size:11px;">
+                    Stream MKV/MP4 losslessly to any TV on <code>192.168.1.42:4318</code>.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Simulator Workspace Grid -->
+          <div class="sim-body">
+            <!-- Left: Interactive Catalogue Cards -->
+            <div class="relic-plaque" id="sim-left-panel" data-crack-surface="plaque">
+              <svg class="crack-svg-layer" aria-hidden="true"></svg>
+              <div class="relic-plaque-label">
+                <span id="sim-cat-heading">ANIMEPAHE · VERIFIED CATALOGUE</span>
+                <span>SELECT A SERIES</span>
+              </div>
+              <div class="sim-catalog-grid" id="sim-catalog-grid"></div>
+            </div>
+
+            <!-- Right: Selected Title Episode Ditch + Liquid Glass Download Dock -->
+            <div class="relic-plaque" id="sim-right-panel" data-crack-surface="plaque">
+              <svg class="crack-svg-layer" aria-hidden="true"></svg>
+              <div class="relic-plaque-label">
+                <span id="sim-detail-meta">SERIES MATRIX</span>
+                <span id="sim-selected-count">3 SELECTED</span>
+              </div>
+              <strong id="sim-detail-title" style="font-family:var(--font-display); font-size:20px; line-height:1.15;">
+                Frieren: Beyond Journey's End
+              </strong>
+
+              <div class="ditch-trench ditch-trench-block">
+                <div class="ditch-matrix-basin" id="sim-ep-grid"></div>
+              </div>
+
+              <!-- Floating Optical Glass Selection Dock inside Simulator -->
+              <div id="sim-dock" class="lg-surface" data-refract-lens="card" data-elastic="0.45" style="border-radius:16px; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:4px;">
+                <div style="display:flex; flex-direction:column; gap:1px;">
+                  <strong style="font-size:12.5px;" id="sim-dock-summary">3 episodes · 1080p Sub</strong>
+                  <span style="font-family:var(--font-mono); font-size:10.5px; opacity:0.78;">Est. 3.6 GB · 412 GB free</span>
+                </div>
+                <button type="button" class="lg-btn lg-btn-celadon lg-surface" id="sim-download-cta" data-refract-lens="pill" data-elastic="1.15" style="height:38px; padding:0 16px; font-size:12.5px;">
+                  ⬇ Download Now
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- =======================================================================
+         STICKY LIVE SLIDERS & PRESETS CONTROL DECK
+         ======================================================================= -->
+    <aside class="control-deck" id="control-deck" aria-label="Live Physics, Optics, Ditch Depth & Temple Texture Controls">
+      <div class="deck-head">
+        <strong>Live Tuning Sliders</strong>
+        <button type="button" class="preset-chip" id="btn-copy-css" title="Copy current CSS custom properties">
+          Copy Tokens
+        </button>
+      </div>
+
+      <!-- One-Click Curated Presets -->
+      <div>
+        <div style="font-family:var(--font-mono); font-size:10px; color:var(--ink-3); text-transform:uppercase; margin-bottom:6px;">
+          Quick Material Presets
+        </div>
+        <div class="preset-chips">
+          <button type="button" class="preset-chip active" data-preset="balanced">Balanced Studio</button>
+          <button type="button" class="preset-chip" data-preset="iosCrystal">iOS 26 Pure Lens</button>
+          <button type="button" class="preset-chip" data-preset="prismJelly">Prism + Jelly</button>
+          <button type="button" class="preset-chip" data-preset="deepTrench">Deep Machined Ditch</button>
+          <button type="button" class="preset-chip" data-preset="ancientShrine">Abandoned Temple</button>
+        </div>
+      </div>
+
+      <!-- Group 1: Liquid Glass Optics -->
+      <div class="deck-group">
+        <div class="deck-group-title">
+          <span>01 · Liquid Glass Optics</span>
+          <span>SVG SNELL</span>
+        </div>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Light Refraction Bend</span>
+            <span class="slider-val" id="val-refract">28 px</span>
+          </span>
+          <input type="range" id="sl-refract" min="0" max="56" step="1" value="28" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Chromatic Dispersion (RGB)</span>
+            <span class="slider-val" id="val-dispersion">6.0 px</span>
+          </span>
+          <input type="range" id="sl-dispersion" min="0" max="16" step="0.5" value="6" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Glass Frost Blur</span>
+            <span class="slider-val" id="val-frost">3.5 px</span>
+          </span>
+          <input type="range" id="sl-frost" min="0" max="18" step="0.5" value="3.5" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Specular Rim &amp; Caustics</span>
+            <span class="slider-val" id="val-specular">92%</span>
+          </span>
+          <input type="range" id="sl-specular" min="0" max="140" step="2" value="92" />
+        </label>
+      </div>
+
+      <!-- Group 2: Elastic Blobbiness & Spring Physics -->
+      <div class="deck-group">
+        <div class="deck-group-title">
+          <span>02 · Elastic Blob Physics</span>
+          <span>SPRING</span>
+        </div>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Stretch &amp; Blobbiness</span>
+            <span class="slider-val" id="val-stretch">100%</span>
+          </span>
+          <input type="range" id="sl-stretch" min="0" max="180" step="5" value="100" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Spring Snap Stiffness</span>
+            <span class="slider-val" id="val-stiffness">230</span>
+          </span>
+          <input type="range" id="sl-stiffness" min="90" max="420" step="10" value="230" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Liquid Wobble (Low = Bouncy)</span>
+            <span class="slider-val" id="val-damping">15</span>
+          </span>
+          <input type="range" id="sl-damping" min="7" max="32" step="1" value="15" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Metaball Goo Bridge</span>
+            <span class="slider-val" id="val-goo">9 px</span>
+          </span>
+          <input type="range" id="sl-goo" min="0" max="16" step="1" value="9" />
+        </label>
+      </div>
+
+      <!-- Group 3: Recessed Ditch Depth & 3D Keycaps -->
+      <div class="deck-group">
+        <div class="deck-group-title">
+          <span>03 · Ditch &amp; 3D Realism</span>
+          <span>CARVED</span>
+        </div>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Recessed Ditch Depth</span>
+            <span class="slider-val" id="val-ditch">7.0 px</span>
+          </span>
+          <input type="range" id="sl-ditch" min="1" max="15" step="0.5" value="7" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Ditch Moat Gap</span>
+            <span class="slider-val" id="val-moat">6.0 px</span>
+          </span>
+          <input type="range" id="sl-moat" min="2" max="13" step="0.5" value="6" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>3D Keycap Skirt Thickness</span>
+            <span class="slider-val" id="val-skirt">5.0 px</span>
+          </span>
+          <input type="range" id="sl-skirt" min="1" max="10" step="0.5" value="5" />
+        </label>
+      </div>
+
+      <!-- Group 4: Abandoned Temple Wall Cracks & Directional Light -->
+      <div class="deck-group">
+        <div class="deck-group-title">
+          <span>04 · Temple Cracks &amp; Light</span>
+          <span>RELIC</span>
+        </div>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Temple Wall Crack Density</span>
+            <span class="slider-val" id="val-cracks">68%</span>
+          </span>
+          <input type="range" id="sl-cracks" min="0" max="100" step="2" value="68" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Crack Chisel Relief Depth</span>
+            <span class="slider-val" id="val-relief">82%</span>
+          </span>
+          <input type="range" id="sl-relief" min="0" max="130" step="2" value="82" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Weathered Stone Grain</span>
+            <span class="slider-val" id="val-grain">52%</span>
+          </span>
+          <input type="range" id="sl-grain" min="0" max="100" step="2" value="52" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Ancient Celadon Moss Veins</span>
+            <span class="slider-val" id="val-moss">42%</span>
+          </span>
+          <input type="range" id="sl-moss" min="0" max="100" step="2" value="42" />
+        </label>
+
+        <label class="slider-row">
+          <span class="slider-label-line">
+            <span>Global Sun / Moon Angle</span>
+            <span class="slider-val" id="val-light">132°</span>
+          </span>
+          <input type="range" id="sl-light" min="0" max="360" step="2" value="132" />
+        </label>
+
+        <label class="deck-toggle-line">
+          <span>Cursor Moves Overhead Light</span>
+          <input type="checkbox" id="chk-cursor-light" />
+        </label>
+      </div>
+    </aside>
+  </div>
+
+  <div class="studio-toast" id="studio-toast" role="status" aria-live="polite"></div>
+
+  <!-- =========================================================================
+       INTERACTIVE PHYSICS, SNELL'S-LAW REFRACTION & TEMPLE CRACK ENGINE
+       ========================================================================= -->
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const svgDefs = document.getElementById("optical-filter-defs");
+      const toastEl = document.getElementById("studio-toast");
+
+      const state = {
+        refractScale: 28,
+        dispersion: 6,
+        frostBlur: 3.5,
+        specular: 92,
+        stretchPct: 100,
+        stiffness: 230,
+        damping: 15,
+        gooRadius: 9,
+        ditchDepth: 7,
+        ditchMoat: 6,
+        capSkirt: 5,
+        crackDensity: 68,
+        crackRelief: 82,
+        stoneGrain: 52,
+        mossVein: 42,
+        lightAngle: 132,
+        cursorLight: false,
+        fractureSeed: 4091
+      };
+
+      let toastTimer = 0;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("visible");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("visible"), 2200);
+      }
+
+      document.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-toast]");
+        if (btn) showToast(btn.getAttribute("data-toast"));
+      });
+
+      /* -----------------------------------------------------------------------
+         1. DECORATIVE QR MINI MATRIX FOR WI-FI THEATER POPOVER
+         ----------------------------------------------------------------------- */
+      const qrBox = document.getElementById("lg-qr-mini");
+      if (qrBox) {
+        const bits = [
+          1,1,1,0,1,1,1,
+          1,0,1,1,1,0,1,
+          1,1,1,0,1,1,1,
+          0,1,0,1,0,1,0,
+          1,1,1,1,1,0,1,
+          1,0,1,0,0,1,1,
+          1,1,1,0,1,0,1
+        ];
+        qrBox.innerHTML = bits.map(b => `<i class="${b ? "" : "off"}"></i>`).join("");
+      }
+
+      /* -----------------------------------------------------------------------
+         2. SNELL'S-LAW SDF CONVEX MENISCUS NORMAL MAP + RGB CHROMATIC FILTER POOL
+            Generates exact rounded-box signed-distance-field refraction maps for
+            every glass element bucket and updates R/G/B displacement live!
+         ----------------------------------------------------------------------- */
+      const lensFilterCache = new Map();
+
+      function sdRoundBox(px, py, bx, by, r) {
+        const qx = Math.abs(px) - bx + r;
+        const qy = Math.abs(py) - by + r;
+        return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+      }
+
+      function buildNormalMapDataURL(w, h, radius, isLoupe) {
+        const cw = Math.max(48, Math.min(360, Math.round(w)));
+        const ch = Math.max(32, Math.min(260, Math.round(h)));
+        const sx = cw / w;
+        const sy = ch / h;
+        const rScaled = Math.min(cw / 2, ch / 2, radius * Math.min(sx, sy));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext("2d");
+        const img = ctx.createImageData(cw, ch);
+
+        const bevel = isLoupe
+          ? Math.min(cw, ch) * 0.46
+          : Math.max(14, Math.min(34, Math.min(cw, ch) * 0.44));
+
+        for (let y = 0; y < ch; y++) {
+          for (let x = 0; x < cw; x++) {
+            const px = x - cw / 2;
+            const py = y - ch / 2;
+            const d = sdRoundBox(px, py, cw / 2, ch / 2, rScaled);
+            let nx = 0;
+            let ny = 0;
+
+            if (isLoupe) {
+              // Full spherical/meniscus magnifying + edge bending profile for the inspection lens
+              const normX = px / (cw / 2);
+              const normY = py / (ch / 2);
+              const rad = Math.hypot(normX, normY);
+              if (rad <= 1.02) {
+                const rim = Math.pow(Math.min(1, rad), 2.1);
+                nx = -normX * (0.28 + 0.72 * rim);
+                ny = -normY * (0.28 + 0.72 * rim);
+              }
+            } else if (d > -bevel && d <= 2) {
+              const t = Math.max(0, Math.min(1, (d + bevel) / bevel));
+              const profile = Math.pow(t, 1.85);
+              const gx = (sdRoundBox(px + 1, py, cw / 2, ch / 2, rScaled) - sdRoundBox(px - 1, py, cw / 2, ch / 2, rScaled)) * 0.5;
+              const gy = (sdRoundBox(px, py + 1, cw / 2, ch / 2, rScaled) - sdRoundBox(px, py - 1, cw / 2, ch / 2, rScaled)) * 0.5;
+              nx = -gx * profile;
+              ny = -gy * profile;
+            }
+
+            const i = (y * cw + x) * 4;
+            img.data[i] = Math.max(0, Math.min(255, Math.round(128 + nx * 127)));
+            img.data[i + 1] = Math.max(0, Math.min(255, Math.round(128 + ny * 127)));
+            img.data[i + 2] = 128;
+            img.data[i + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        return canvas.toDataURL("image/png");
+      }
+
+      function applyFilterParamsToEntry(entry) {
+        const mult = entry.isLoupe ? 1.45 : 1.0;
+        const base = state.refractScale * mult;
+        const disp = state.dispersion * mult;
+        const blurStd = entry.isLoupe ? Math.max(0.2, state.frostBlur * 0.22) : state.frostBlur * 0.55;
+
+        entry.feBlur.setAttribute("stdDeviation", blurStd.toFixed(2));
+        entry.dispR.setAttribute("scale", Math.max(0, base - disp).toFixed(2));
+        entry.dispG.setAttribute("scale", Math.max(0, base).toFixed(2));
+        entry.dispB.setAttribute("scale", Math.max(0, base + disp).toFixed(2));
+      }
+
+      function ensureLensFilterForElement(el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 12 || rect.height < 12) return;
+        const kind = el.getAttribute("data-refract-lens") || "pill";
+        const isLoupe = el.id === "optical-loupe";
+        // Bucket dimensions to 12px increments so similar pills share one GPU filter
+        const bw = Math.max(24, Math.round(rect.width / 12) * 12);
+        const bh = Math.max(24, Math.round(rect.height / 12) * 12);
+        const radius = kind === "circle" || kind === "pill" ? Math.min(bw, bh) / 2 : 22;
+        const key = `${kind}-${bw}x${bh}-r${Math.round(radius)}-${isLoupe ? "loupe" : "ui"}`;
+
+        let entry = lensFilterCache.get(key);
+        if (!entry) {
+          const ns = "http://www.w3.org/2000/svg";
+          const filterId = `lg-f-${key}`;
+          const filter = document.createElementNS(ns, "filter");
+          filter.setAttribute("id", filterId);
+          filter.setAttribute("x", "-18%");
+          filter.setAttribute("y", "-18%");
+          filter.setAttribute("width", "136%");
+          filter.setAttribute("height", "136%");
+          filter.setAttribute("filterUnits", "objectBoundingBox");
+          filter.setAttribute("primitiveUnits", "userSpaceOnUse");
+          filter.setAttribute("color-interpolation-filters", "sRGB");
+
+          const feImg = document.createElementNS(ns, "feImage");
+          feImg.setAttribute("x", "0");
+          feImg.setAttribute("y", "0");
+          feImg.setAttribute("width", String(bw));
+          feImg.setAttribute("height", String(bh));
+          feImg.setAttribute("preserveAspectRatio", "none");
+          feImg.setAttribute("result", "normalMap");
+          feImg.setAttribute("href", buildNormalMapDataURL(bw, bh, radius, isLoupe));
+
+          const feBlur = document.createElementNS(ns, "feGaussianBlur");
+          feBlur.setAttribute("in", "SourceGraphic");
+          feBlur.setAttribute("result", "frosted");
+
+          const dispR = document.createElementNS(ns, "feDisplacementMap");
+          dispR.setAttribute("in", "frosted");
+          dispR.setAttribute("in2", "normalMap");
+          dispR.setAttribute("xChannelSelector", "R");
+          dispR.setAttribute("yChannelSelector", "G");
+          dispR.setAttribute("result", "refrR");
+
+          const dispG = document.createElementNS(ns, "feDisplacementMap");
+          dispG.setAttribute("in", "frosted");
+          dispG.setAttribute("in2", "normalMap");
+          dispG.setAttribute("xChannelSelector", "R");
+          dispG.setAttribute("yChannelSelector", "G");
+          dispG.setAttribute("result", "refrG");
+
+          const dispB = document.createElementNS(ns, "feDisplacementMap");
+          dispB.setAttribute("in", "frosted");
+          dispB.setAttribute("in2", "normalMap");
+          dispB.setAttribute("xChannelSelector", "R");
+          dispB.setAttribute("yChannelSelector", "G");
+          dispB.setAttribute("result", "refrB");
+
+          const matR = document.createElementNS(ns, "feColorMatrix");
+          matR.setAttribute("in", "refrR");
+          matR.setAttribute("type", "matrix");
+          matR.setAttribute("values", "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0");
+          matR.setAttribute("result", "chR");
+
+          const matG = document.createElementNS(ns, "feColorMatrix");
+          matG.setAttribute("in", "refrG");
+          matG.setAttribute("type", "matrix");
+          matG.setAttribute("values", "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0");
+          matG.setAttribute("result", "chG");
+
+          const matB = document.createElementNS(ns, "feColorMatrix");
+          matB.setAttribute("in", "refrB");
+          matB.setAttribute("type", "matrix");
+          matB.setAttribute("values", "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0");
+          matB.setAttribute("result", "chB");
+
+          const blendRG = document.createElementNS(ns, "feBlend");
+          blendRG.setAttribute("in", "chR");
+          blendRG.setAttribute("in2", "chG");
+          blendRG.setAttribute("mode", "screen");
+          blendRG.setAttribute("result", "chRG");
+
+          const blendRGB = document.createElementNS(ns, "feBlend");
+          blendRGB.setAttribute("in", "chRG");
+          blendRGB.setAttribute("in2", "chB");
+          blendRGB.setAttribute("mode", "screen");
+
+          filter.append(feImg, feBlur, dispR, dispG, dispB, matR, matG, matB, blendRG, blendRGB);
+          svgDefs.appendChild(filter);
+
+          entry = { filterId, feImg, feBlur, dispR, dispG, dispB, isLoupe };
+          applyFilterParamsToEntry(entry);
+          lensFilterCache.set(key, entry);
+        } else {
+          // Keep feImage synced with actual element size
+          entry.feImg.setAttribute("width", String(Math.round(rect.width)));
+          entry.feImg.setAttribute("height", String(Math.round(rect.height)));
+        }
+
+        const filterCss = `url(#${entry.filterId}) saturate(172%) contrast(104%)`;
+        if (el.dataset.activeFilterId !== entry.filterId) {
+          el.dataset.activeFilterId = entry.filterId;
+          el.style.backdropFilter = filterCss;
+          el.style.webkitBackdropFilter = filterCss;
+        }
+      }
+
+      const lensObserver = new ResizeObserver((entries) => {
+        for (const ent of entries) {
+          ensureLensFilterForElement(ent.target);
+        }
+      });
+
+      function bindAllRefractiveLenses() {
+        document.querySelectorAll("[data-refract-lens]").forEach((el) => {
+          lensObserver.observe(el);
+          ensureLensFilterForElement(el);
+        });
+      }
+
+      function updateAllOpticalFilters() {
+        lensFilterCache.forEach((entry) => applyFilterParamsToEntry(entry));
+      }
+
+      /* -----------------------------------------------------------------------
+         3. DRAGGABLE OPTICAL INSPECTION LOUPE
+         ----------------------------------------------------------------------- */
+      const loupe = document.getElementById("optical-loupe");
+      const liquidStage = document.getElementById("liquid-stage");
+      if (loupe && liquidStage) {
+        let draggingLoupe = false;
+        let startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+        loupe.addEventListener("pointerdown", (e) => {
+          draggingLoupe = true;
+          loupe.setPointerCapture(e.pointerId);
+          const stageRect = liquidStage.getBoundingClientRect();
+          const loupeRect = loupe.getBoundingClientRect();
+          origLeft = loupeRect.left - stageRect.left;
+          origTop = loupeRect.top - stageRect.top;
+          startX = e.clientX;
+          startY = e.clientY;
+          loupe.style.right = "auto";
+          loupe.style.left = `${origLeft}px`;
+          loupe.style.top = `${origTop}px`;
+          e.stopPropagation();
+        });
+
+        loupe.addEventListener("pointermove", (e) => {
+          if (!draggingLoupe) return;
+          const stageRect = liquidStage.getBoundingClientRect();
+          const nx = Math.max(8, Math.min(stageRect.width - loupe.offsetWidth - 8, origLeft + (e.clientX - startX)));
+          const ny = Math.max(8, Math.min(stageRect.height - loupe.offsetHeight - 8, origTop + (e.clientY - startY)));
+          loupe.style.left = `${nx}px`;
+          loupe.style.top = `${ny}px`;
+        });
+
+        const endLoupe = () => { draggingLoupe = false; };
+        loupe.addEventListener("pointerup", endLoupe);
+        loupe.addEventListener("pointercancel", endLoupe);
+      }
+
+      /* -----------------------------------------------------------------------
+         4. 60FPS HOOKE'S-LAW ELASTIC BLOBBINESS & VOLUME-PRESERVING STRETCH
+            Every [data-elastic] element stretches toward pointer drag / magnetic
+            pull, deforms volume-preservingly, and always springs back to (0,0)!
+         ----------------------------------------------------------------------- */
+      const elasticNodes = new Map();
+      const gooProxies = document.querySelectorAll("#goo-proxies .goo-blob-proxy");
+
+      function registerElasticElement(el) {
+        if (elasticNodes.has(el)) return;
+        const mult = parseFloat(el.getAttribute("data-elastic") || "1");
+        const gooIdxAttr = el.getAttribute("data-goo-idx");
+        const gooIdx = gooIdxAttr !== null ? parseInt(gooIdxAttr, 10) : -1;
+
+        const item = {
+          el,
+          mult,
+          gooIdx,
+          x: 0, y: 0,
+          vx: 0, vy: 0,
+          tx: 0, ty: 0,
+          sx: 1, sy: 1,
+          vsx: 0, vsy: 0,
+          angle: 0,
+          dragging: false,
+          pointerId: null,
+          downX: 0, downY: 0,
+          moved: false
+        };
+
+        function handleMove(e) {
+          const rect = el.getBoundingClientRect();
+          const lx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+          const ly = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+          el.style.setProperty("--mx", `${lx.toFixed(1)}%`);
+          el.style.setProperty("--my", `${ly.toFixed(1)}%`);
+
+          const stretchGain = (state.stretchPct / 100) * item.mult;
+          if (stretchGain <= 0.01) return;
+
+          if (item.dragging) {
+            const rawDx = e.clientX - item.downX;
+            const rawDy = e.clientY - item.downY;
+            if (Math.hypot(rawDx, rawDy) > 4) item.moved = true;
+            const dist = Math.hypot(rawDx, rawDy);
+            const maxPull = 30 * stretchGain;
+            const softDist = Math.tanh(dist / Math.max(1, maxPull * 1.45)) * maxPull;
+            const ang = Math.atan2(rawDy, rawDx);
+            item.tx = Math.cos(ang) * softDist;
+            item.ty = Math.sin(ang) * softDist;
+            item.angle = ang;
+          }
+        }
+
+        el.addEventListener("pointermove", handleMove);
+
+        const release = () => {
+          if (item.dragging) {
+            item.dragging = false;
+            item.tx = 0;
+            item.ty = 0;
+            window.removeEventListener("pointermove", handleMove);
+            window.removeEventListener("pointerup", release);
+            window.removeEventListener("pointercancel", release);
+          }
+        };
+
+        el.addEventListener("pointerdown", (e) => {
+          // Don't hijack clicks on nested buttons if dragging parent card
+          if (e.target !== el && e.target.closest("[data-elastic]") !== el) return;
+          item.dragging = true;
+          item.pointerId = e.pointerId;
+          item.downX = e.clientX;
+          item.downY = e.clientY;
+          item.moved = false;
+          window.addEventListener("pointermove", handleMove);
+          window.addEventListener("pointerup", release);
+          window.addEventListener("pointercancel", release);
+          // Immediate tactile squish impulse on press
+          const gain = (state.stretchPct / 100) * item.mult;
+          item.vsx += 1.6 * gain;
+          item.vsy -= 1.5 * gain;
+        });
+
+        el.addEventListener("pointerleave", () => {
+          if (!item.dragging) {
+            item.tx = 0;
+            item.ty = 0;
+          }
+        });
+
+        elasticNodes.set(el, item);
+      }
+
+      document.querySelectorAll("[data-elastic]").forEach(registerElasticElement);
+
+      // "Pluck All Blobs" fun physics demo button
+      document.getElementById("btn-pulse-blobs")?.addEventListener("click", () => {
+        const gain = Math.max(0.4, state.stretchPct / 100);
+        elasticNodes.forEach((item) => {
+          const randAng = (Math.random() - 0.5) * Math.PI * 2;
+          item.vx += Math.cos(randAng) * 260 * gain * item.mult;
+          item.vy += Math.sin(randAng) * 220 * gain * item.mult;
+          item.vsx += 3.2 * gain * item.mult;
+          item.vsy -= 2.6 * gain * item.mult;
+        });
+        showToast("Plucked all liquid glass droplets!");
+      });
+
+      /* Sliding Liquid Droplet Indicator in Provider Rail */
+      const lgRail = document.getElementById("lg-provider-rail");
+      const lgDroplet = document.getElementById("lg-rail-droplet");
+      const railState = { x: 4, w: 84, vx: 0, vw: 0, targetX: 4, targetW: 84 };
+
+      function syncRailTarget(activeBtn, instant = false) {
+        if (!lgRail || !activeBtn) return;
+        const rRect = lgRail.getBoundingClientRect();
+        const bRect = activeBtn.getBoundingClientRect();
+        railState.targetX = bRect.left - rRect.left;
+        railState.targetW = bRect.width;
+        if (instant) {
+          railState.x = railState.targetX;
+          railState.w = railState.targetW;
+        }
+      }
+
+      if (lgRail) {
+        const railBtns = lgRail.querySelectorAll(".lg-rail-btn");
+        railBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            railBtns.forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            syncRailTarget(btn, false);
+          });
+        });
+        requestAnimationFrame(() => syncRailTarget(lgRail.querySelector(".lg-rail-btn.active"), true));
+      }
+
+      // Master 60fps Spring-Damper Physics Loop
+      let lastTs = performance.now();
+      function tickPhysics(now) {
+        const dt = Math.min(0.032, Math.max(0.001, (now - lastTs) / 1000));
+        lastTs = now;
+
+        const k = state.stiffness;
+        const c = state.damping;
+        const stretchFactor = state.stretchPct / 100;
+
+        elasticNodes.forEach((item) => {
+          const ax = k * (item.tx - item.x) - c * item.vx;
+          const ay = k * (item.ty - item.y) - c * item.vy;
+          item.vx += ax * dt;
+          item.vy += ay * dt;
+          item.x += item.vx * dt;
+          item.y += item.vy * dt;
+
+          // Target volume-preserving elongation along pull vector
+          const dispMag = Math.hypot(item.x, item.y);
+          const targetElong = 1 + Math.min(0.28, (dispMag / 95) * stretchFactor * item.mult);
+          const targetSquish = 1 / Math.pow(targetElong, 0.65);
+
+          const asx = k * 1.15 * (targetElong - item.sx) - c * 1.05 * item.vsx;
+          const asy = k * 1.15 * (targetSquish - item.sy) - c * 1.05 * item.vsy;
+          item.vsx += asx * dt;
+          item.vsy += asy * dt;
+          item.sx += item.vsx * dt;
+          item.sy += item.vsy * dt;
+
+          const stillMoving =
+            item.dragging ||
+            Math.abs(item.tx) > 0.05 ||
+            Math.abs(item.ty) > 0.05 ||
+            Math.hypot(item.x, item.y) > 0.45 ||
+            Math.hypot(item.vx, item.vy) > 3.2 ||
+            Math.abs(item.sx - 1) > 0.008 ||
+            Math.abs(item.sy - 1) > 0.008;
+
+          if (stillMoving) {
+            const deg = (item.angle * 180) / Math.PI;
+            const tf = `translate3d(${item.x.toFixed(2)}px, ${item.y.toFixed(2)}px, 0) rotate(${deg.toFixed(1)}deg) scale(${item.sx.toFixed(3)}, ${item.sy.toFixed(3)}) rotate(${(-deg).toFixed(1)}deg)`;
+            item.el.style.transform = tf;
+            if (item.gooIdx >= 0 && gooProxies[item.gooIdx]) {
+              gooProxies[item.gooIdx].style.transform = tf;
+            }
+          } else {
+            item.x = 0; item.y = 0; item.vx = 0; item.vy = 0;
+            item.sx = 1; item.sy = 1; item.vsx = 0; item.vsy = 0;
+            if (item.el.style.transform) {
+              item.el.style.transform = "";
+              if (item.gooIdx >= 0 && gooProxies[item.gooIdx]) {
+                gooProxies[item.gooIdx].style.transform = "";
+              }
+            }
+          }
+        });
+
+        // Update sliding rail droplet with velocity-based liquid elongation
+        if (lgDroplet) {
+          const ax = k * (railState.targetX - railState.x) - c * railState.vx;
+          const aw = k * (railState.targetW - railState.w) - c * railState.vw;
+          railState.vx += ax * dt;
+          railState.vw += aw * dt;
+          railState.x += railState.vx * dt;
+          railState.w += railState.vw * dt;
+
+          const speedStretch = 1 + Math.min(0.26, (Math.abs(railState.vx) / 900) * stretchFactor);
+          const speedSquish = 1 / Math.pow(speedStretch, 0.55);
+          lgDroplet.style.width = `${Math.max(36, railState.w).toFixed(1)}px`;
+          lgDroplet.style.transform = `translate3d(${railState.x.toFixed(2)}px, 0, 0) scale(${speedStretch.toFixed(3)}, ${speedSquish.toFixed(3)})`;
+        }
+
+        requestAnimationFrame(tickPhysics);
+      }
+      requestAnimationFrame(tickPhysics);
+
+      /* -----------------------------------------------------------------------
+         5. PROCEDURAL ABANDONED TEMPLE WALL CRACKS GENERATOR
+            Seeded branched tectonic fractures + hairline forks + spalled stone
+            corner chips + 3-pass directional bevel lip / moss vein / deep core!
+         ----------------------------------------------------------------------- */
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function renderSurfaceCracks(container, indexOffset) {
+        const svg = container.querySelector(":scope > svg.crack-svg-layer");
+        if (!svg) return;
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        if (w < 20 || h < 20) return;
+
+        svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+        const density = state.crackDensity / 100;
+        if (density <= 0.01) {
+          svg.innerHTML = "";
+          return;
+        }
+
+        const kind = container.getAttribute("data-crack-surface");
+        const rng = mulberry32(state.fractureSeed + indexOffset * 977);
+        const baseCount = kind === "monolith" ? 9 : 4;
+        const numMainCracks = Math.max(1, Math.round(baseCount * density * 1.35));
+
+        const rad = ((state.lightAngle - 90) * Math.PI) / 180;
+        const reliefScale = (state.crackRelief / 100) * 1.45;
+        const lipDx = (Math.cos(rad) * reliefScale).toFixed(2);
+        const lipDy = (Math.sin(rad) * reliefScale).toFixed(2);
+
+        const primaryPaths = [];
+        const hairlinePaths = [];
+        const chips = [];
+
+        function traceCrack(startX, startY, angle, length, steps, isSecondary) {
+          let x = startX;
+          let y = startY;
+          let curAng = angle;
+          let d = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+          const segLen = length / steps;
+
+          for (let i = 0; i < steps; i++) {
+            // Sharp tectonic rock cleavage deflections
+            curAng += (rng() - 0.5) * (isSecondary ? 0.78 : 0.62);
+            x += Math.cos(curAng) * segLen * (0.65 + rng() * 0.7);
+            y += Math.sin(curAng) * segLen * (0.65 + rng() * 0.7);
+            d += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
+
+            // Spalled stone chip pit near vertices
+            if (!isSecondary && i > 0 && i < steps - 1 && rng() < 0.24 * density) {
+              const rChip = 2.2 + rng() * 3.6;
+              const p1 = `${(x + Math.cos(curAng + 1.2) * rChip).toFixed(1)},${(y + Math.sin(curAng + 1.2) * rChip).toFixed(1)}`;
+              const p2 = `${(x + Math.cos(curAng - 1.1) * rChip * 1.2).toFixed(1)},${(y + Math.sin(curAng - 1.1) * rChip * 1.2).toFixed(1)}`;
+              const p3 = `${(x - Math.cos(curAng) * rChip * 0.9).toFixed(1)},${(y - Math.sin(curAng) * rChip * 0.9).toFixed(1)}`;
+              chips.push(`<polygon points="${p1} ${p2} ${p3}" fill="var(--crack-chip)" />`);
+            }
+
+            // Secondary branching hairline fissures
+            if (!isSecondary && i >= 1 && rng() < 0.42 * density) {
+              const forkSign = rng() < 0.5 ? 1 : -1;
+              const forkAng = curAng + forkSign * (0.48 + rng() * 0.52);
+              traceCrack(x, y, forkAng, length * (0.32 + rng() * 0.28), Math.max(3, Math.round(steps * 0.55)), true);
+            }
+          }
+
+          if (isSecondary) hairlinePaths.push(d);
+          else primaryPaths.push(d);
+        }
+
+        for (let c = 0; c < numMainCracks; c++) {
+          // Originate from slab edges & corners like real structural masonry fractures
+          const edge = Math.floor(rng() * 4);
+          let sx = 0, sy = 0, ang = 0;
+          if (edge === 0) {
+            sx = rng() * w; sy = 0; ang = Math.PI / 2 + (rng() - 0.5) * 0.9;
+          } else if (edge === 1) {
+            sx = w; sy = rng() * h; ang = Math.PI + (rng() - 0.5) * 0.9;
+          } else if (edge === 2) {
+            sx = rng() * w; sy = h; ang = -Math.PI / 2 + (rng() - 0.5) * 0.9;
+          } else {
+            sx = 0; sy = rng() * h; ang = (rng() - 0.5) * 0.9;
+          }
+          const reach = Math.min(w, h) * (0.28 + rng() * 0.48 * density);
+          traceCrack(sx, sy, ang, reach, 6 + Math.floor(rng() * 5), false);
+        }
+
+        const mossAlpha = (state.mossVein / 100) * 0.85;
+        const reliefOpacity = Math.min(1, state.crackRelief / 85);
+
+        const mainD = primaryPaths.join(" ");
+        const hairD = hairlinePaths.join(" ");
+
+        svg.innerHTML = `
+          <g opacity="${reliefOpacity.toFixed(2)}" stroke-linecap="round" stroke-linejoin="bevel" fill="none">
+            ${chips.join("")}
+            <!-- Pass 1: Ancient Celadon Mineral / Moss Vein deep in primary fissures -->
+            ${mossAlpha > 0.02 ? `<path d="${mainD}" stroke="var(--crack-vein)" stroke-width="3.2" opacity="${mossAlpha.toFixed(2)}" />` : ""}
+            <!-- Pass 2: Sunlit / Moonlit Chiseled Stone Lip Highlight -->
+            <path d="${mainD}" transform="translate(${lipDx}, ${lipDy})" stroke="var(--crack-lip)" stroke-width="1.35" />
+            <path d="${hairD}" transform="translate(${lipDx}, ${lipDy})" stroke="var(--crack-lip)" stroke-width="0.75" opacity="0.75" />
+            <!-- Pass 3: Deep Incised Fracture Core -->
+            <path d="${mainD}" stroke="var(--crack-deep)" stroke-width="1.45" />
+            <path d="${hairD}" stroke="var(--crack-core)" stroke-width="0.72" />
+          </g>
+        `;
+      }
+
+      function regenerateAllTempleCracks() {
+        const surfaces = document.querySelectorAll("[data-crack-surface]");
+        surfaces.forEach((el, idx) => renderSurfaceCracks(el, idx + 1));
+      }
+
+      /* -----------------------------------------------------------------------
+         6. CARVED DITCH INTERACTIVE TABS & EPISODE KEYCAPS
+         ----------------------------------------------------------------------- */
+      document.querySelectorAll("[data-ditch-group]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const grp = btn.getAttribute("data-ditch-group");
+          document.querySelectorAll(`[data-ditch-group="${grp}"]`).forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+        });
+      });
+
+      document.querySelectorAll("#relic-ep-matrix .ditch-ep-key").forEach((key) => {
+        key.addEventListener("click", () => {
+          key.classList.toggle("active");
+        });
+      });
+
+      document.getElementById("btn-toggle-drift")?.addEventListener("click", (e) => {
+        const btn = e.currentTarget;
+        const on = liquidStage.classList.toggle("drift-active");
+        btn.classList.toggle("active", on);
+        btn.textContent = on ? "🌊 Backdrop Motion: On" : "🌊 Backdrop Motion: Off";
+      });
+
+      document.getElementById("btn-toggle-tilt")?.addEventListener("click", (e) => {
+        const btn = e.currentTarget;
+        const stage = document.getElementById("relic-stage");
+        const on = stage.classList.toggle("tilt-3d");
+        btn.classList.toggle("active", on);
+        btn.textContent = on ? "📐 3D Isometric Ditch View: On" : "📐 3D Isometric Ditch View: Off";
+      });
+
+      document.getElementById("btn-reseed-cracks")?.addEventListener("click", () => {
+        state.fractureSeed = Math.floor(1000 + Math.random() * 90000);
+        regenerateAllTempleCracks();
+        showToast(`Generated Temple Fracture Seed #${state.fractureSeed}`);
+      });
+
+      /* -----------------------------------------------------------------------
+         7. SHOWCASE 03 · LIVE EPISODE DESK STUDIO SIMULATOR
+         ----------------------------------------------------------------------- */
+      const CATALOG = {
+        anime: [
+          { id: "frieren", title: "Frieren: Beyond Journey's End", eps: 28, tag: "28 EP · SUB/DUB", sizeGb: 1.2, grad: "linear-gradient(135deg,#1f665e,#102c2e)" },
+          { id: "hxh", title: "Hunter × Hunter (2011)", eps: 12, tag: "148 EP · BD", sizeGb: 0.95, grad: "linear-gradient(135deg,#b85d3b,#3f1d13)" },
+          { id: "meshi", title: "Delicious in Dungeon", eps: 24, tag: "24 EP · DUAL", sizeGb: 1.1, grad: "linear-gradient(135deg,#3b6b52,#162820)" }
+        ],
+        movies: [
+          { id: "dune2", title: "Dune: Part Two (2024)", eps: 1, tag: "FILM · 4K MKV", sizeGb: 6.4, grad: "linear-gradient(135deg,#9e5b2b,#2e1b0f)" },
+          { id: "arcane", title: "Arcane — Season 02", eps: 9, tag: "9 EP · 1080P", sizeGb: 1.5, grad: "linear-gradient(135deg,#2a4f6e,#141d2b)" },
+          { id: "spirited", title: "Spirited Away (2001)", eps: 1, tag: "FILM · REMUX", sizeGb: 4.8, grad: "linear-gradient(135deg,#28635a,#172826)" }
+        ]
+      };
+
+      let simProvider = "anime";
+      let simSelectedShow = CATALOG.anime[0];
+      let simSelectedEps = new Set([1, 2, 3]);
+      let simStyleMode = "hybrid";
+
+      const simGrid = document.getElementById("sim-catalog-grid");
+      const simEpGrid = document.getElementById("sim-ep-grid");
+      const simSearch = document.getElementById("sim-search-input");
+      const simDetailTitle = document.getElementById("sim-detail-title");
+      const simSelectedCount = document.getElementById("sim-selected-count");
+      const simDockSummary = document.getElementById("sim-dock-summary");
+
+      function renderSimCatalogue() {
+        const q = (simSearch?.value || "").trim().toLowerCase();
+        const items = CATALOG[simProvider].filter((it) => it.title.toLowerCase().includes(q));
+        simGrid.innerHTML = items.map((it) => {
+          const isSel = it.id === simSelectedShow.id;
+          const surfaceCls = simStyleMode === "glass" ? "lg-surface" : "ditch-cap";
+          return `
+            <button type="button" class="sim-anime-card ${surfaceCls} ${isSel ? "selected" : ""}" data-sim-pick="${it.id}" style="height:auto; align-items:stretch;">
+              <div class="sim-anime-art" style="background:${it.grad};">
+                <span>${it.tag}</span>
+              </div>
+              <div class="sim-anime-title">${it.title}</div>
+              <div class="sim-anime-sub">${it.sizeGb} GB / ep</div>
+            </button>
+          `;
+        }).join("");
+
+        simGrid.querySelectorAll("[data-sim-pick]").forEach((card) => {
+          card.addEventListener("click", () => {
+            const found = CATALOG[simProvider].find((x) => x.id === card.getAttribute("data-sim-pick"));
+            if (found) {
+              simSelectedShow = found;
+              simSelectedEps = new Set([1]);
+              renderSimCatalogue();
+              renderSimEpisodes();
+            }
+          });
+        });
+      }
+
+      function renderSimEpisodes() {
+        simDetailTitle.textContent = simSelectedShow.title;
+        const total = Math.min(8, simSelectedShow.eps);
+        let html = "";
+        for (let ep = 1; ep <= total; ep++) {
+          const on = simSelectedEps.has(ep);
+          if (simStyleMode === "glass") {
+            html += `<button type="button" class="lg-btn lg-surface ${on ? "lg-btn-celadon" : ""}" data-sim-ep="${ep}" style="height:42px; padding:0; font-family:var(--font-mono); font-size:12.5px;">${String(ep).padStart(2, "0")}</button>`;
+          } else {
+            html += `<button type="button" class="ditch-cap ditch-ep-key ${on ? "active" : ""}" data-sim-ep="${ep}"><b>${String(ep).padStart(2, "0")}</b><small>${on ? "Queued" : "1080p"}</small></button>`;
+          }
+        }
+        simEpGrid.innerHTML = html;
+        const cnt = simSelectedEps.size;
+        simSelectedCount.textContent = `${cnt} SELECTED`;
+        simDockSummary.textContent = `${cnt} ${cnt === 1 ? "item" : "episodes"} · ${(cnt * simSelectedShow.sizeGb).toFixed(1)} GB`;
+
+        simEpGrid.querySelectorAll("[data-sim-ep]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const n = parseInt(btn.getAttribute("data-sim-ep"), 10);
+            if (simSelectedEps.has(n)) simSelectedEps.delete(n);
+            else simSelectedEps.add(n);
+            renderSimEpisodes();
+          });
+        });
+
+        if (simStyleMode === "glass") {
+          simEpGrid.querySelectorAll(".lg-surface").forEach((el) => {
+            el.setAttribute("data-refract-lens", "pill");
+            ensureLensFilterForElement(el);
+          });
+        }
+      }
+
+      function applySimMode(mode) {
+        simStyleMode = mode;
+        root.setAttribute("data-sim-style", mode);
+        const simNav = document.getElementById("sim-navbar");
+        const simDock = document.getElementById("sim-dock");
+        const simCracks = document.getElementById("sim-cracks");
+        const simGrain = document.getElementById("sim-grain-coat");
+
+        const showRelicCracks = mode !== "glass";
+        if (simCracks) simCracks.style.display = showRelicCracks ? "block" : "none";
+        if (simGrain) simGrain.style.display = showRelicCracks ? "block" : "none";
+
+        document.querySelectorAll("#sim-frame .relic-plaque > svg.crack-svg-layer").forEach((s) => {
+          s.style.display = showRelicCracks ? "block" : "none";
+        });
+
+        if (mode === "relic") {
+          simNav.classList.remove("lg-surface");
+          simNav.style.background = "var(--stone-slab)";
+          simNav.style.border = "1.5px solid var(--rule-strong)";
+          simDock.classList.remove("lg-surface");
+          simDock.style.background = "var(--bg-ditch-floor)";
+          simDock.style.border = "1.5px solid var(--rule-strong)";
+        } else {
+          simNav.classList.add("lg-surface");
+          simNav.style.background = "";
+          simNav.style.border = "";
+          simDock.classList.add("lg-surface");
+          simDock.style.background = "";
+          simDock.style.border = "";
+          ensureLensFilterForElement(simNav);
+          ensureLensFilterForElement(simDock);
+        }
+
+        renderSimCatalogue();
+        renderSimEpisodes();
+        regenerateAllTempleCracks();
+      }
+
+      document.querySelectorAll("[data-sim-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-sim-mode]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          applySimMode(btn.getAttribute("data-sim-mode"));
+        });
+      });
+
+      document.querySelectorAll("[data-sim-provider]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-sim-provider]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          simProvider = btn.getAttribute("data-sim-provider");
+          simSelectedShow = CATALOG[simProvider][0];
+          simSelectedEps = new Set([1, 2]);
+          document.getElementById("sim-cat-heading").textContent =
+            simProvider === "anime" ? "ANIMEPAHE · VERIFIED CATALOGUE" : "VIDEODOWNLOADER · MOVIES & SERIES";
+          renderSimCatalogue();
+          renderSimEpisodes();
+        });
+      });
+
+      simSearch?.addEventListener("input", renderSimCatalogue);
+
+      document.getElementById("sim-theater-btn")?.addEventListener("click", () => {
+        const pop = document.getElementById("sim-theater-pop");
+        pop.hidden = !pop.hidden;
+        if (!pop.hidden) ensureLensFilterForElement(pop);
+      });
+
+      document.getElementById("sim-download-cta")?.addEventListener("click", () => {
+        showToast(`Queued ${simSelectedEps.size} item(s) from ${simSelectedShow.title}!`);
+      });
+
+      /* -----------------------------------------------------------------------
+         8. THEME SWITCHER, VIEW TABS & LIVE CONTROL SLIDERS BINDING
+         ----------------------------------------------------------------------- */
+      document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const theme = btn.getAttribute("data-set-theme");
+          root.setAttribute("data-theme", theme);
+          document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("active", b === btn));
+          regenerateAllTempleCracks();
+          showToast(theme === "firn" ? "Switched to Firn (Light Snow-Sand)" : "Switched to Nocturne (Dark Basalt)");
+        });
+      });
+
+      document.querySelectorAll("[data-view-filter]").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const target = tab.getAttribute("data-view-filter");
+          document.querySelectorAll("[data-view-filter]").forEach((t) => {
+            const on = t === tab;
+            t.classList.toggle("active", on);
+            t.setAttribute("aria-selected", String(on));
+          });
+          document.querySelectorAll("[data-section]").forEach((sec) => {
+            sec.hidden = target !== "all" && sec.getAttribute("data-section") !== target;
+          });
+          requestAnimationFrame(() => {
+            bindAllRefractiveLenses();
+            regenerateAllTempleCracks();
+            syncRailTarget(lgRail?.querySelector(".lg-rail-btn.active"), true);
+          });
+        });
+      });
+
+      document.getElementById("toggle-deck-btn")?.addEventListener("click", () => {
+        document.body.classList.toggle("controls-collapsed");
+        setTimeout(() => {
+          bindAllRefractiveLenses();
+          regenerateAllTempleCracks();
+        }, 60);
+      });
+
+      function syncAllParametersToDOM() {
+        root.style.setProperty("--refract-scale", String(state.refractScale));
+        root.style.setProperty("--dispersion", String(state.dispersion));
+        root.style.setProperty("--frost-blur", `${state.frostBlur}px`);
+        root.style.setProperty("--specular-intensity", (state.specular / 100).toFixed(2));
+        root.style.setProperty("--caustic-intensity", ((state.specular / 100) * 0.65).toFixed(2));
+        root.style.setProperty("--ditch-depth", `${state.ditchDepth}px`);
+        root.style.setProperty("--ditch-moat", `${state.ditchMoat}px`);
+        root.style.setProperty("--cap-skirt", `${state.capSkirt}px`);
+        root.style.setProperty("--crack-density", (state.crackDensity / 100).toFixed(2));
+        root.style.setProperty("--crack-relief", (state.crackRelief / 100).toFixed(2));
+        root.style.setProperty("--stone-grain", (state.stoneGrain / 100).toFixed(2));
+        root.style.setProperty("--moss-vein", (state.mossVein / 100).toFixed(2));
+        root.style.setProperty("--light-angle", `${state.lightAngle}deg`);
+
+        const rad = ((state.lightAngle - 90) * Math.PI) / 180;
+        root.style.setProperty("--light-dx", `${(Math.cos(rad) * 1.65).toFixed(2)}px`);
+        root.style.setProperty("--light-dy", `${(Math.sin(rad) * 1.65).toFixed(2)}px`);
+
+        const distantLight = document.getElementById("stone-distant-light");
+        if (distantLight) distantLight.setAttribute("azimuth", String(state.lightAngle));
+
+        // Update Gooey Metaball blur & alpha contrast
+        const gooBlur = document.getElementById("goo-blur");
+        const gooMat = document.getElementById("goo-matrix");
+        if (gooBlur && gooMat) {
+          gooBlur.setAttribute("stdDeviation", String(state.gooRadius));
+          const mult = state.gooRadius > 0 ? 14 + state.gooRadius : 1;
+          const bias = state.gooRadius > 0 ? -(mult * 0.42) : 0;
+          gooMat.setAttribute("values", `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${mult.toFixed(1)} ${bias.toFixed(1)}`);
+        }
+
+        // Update slider labels
+        document.getElementById("val-refract").textContent = `${state.refractScale} px`;
+        document.getElementById("val-dispersion").textContent = `${state.dispersion.toFixed(1)} px`;
+        document.getElementById("val-frost").textContent = `${state.frostBlur.toFixed(1)} px`;
+        document.getElementById("val-specular").textContent = `${state.specular}%`;
+        document.getElementById("val-stretch").textContent = `${state.stretchPct}%`;
+        document.getElementById("val-stiffness").textContent = String(state.stiffness);
+        document.getElementById("val-damping").textContent = String(state.damping);
+        document.getElementById("val-goo").textContent = `${state.gooRadius} px`;
+        document.getElementById("val-ditch").textContent = `${state.ditchDepth.toFixed(1)} px`;
+        document.getElementById("val-moat").textContent = `${state.ditchMoat.toFixed(1)} px`;
+        document.getElementById("val-skirt").textContent = `${state.capSkirt.toFixed(1)} px`;
+        document.getElementById("val-cracks").textContent = `${state.crackDensity}%`;
+        document.getElementById("val-relief").textContent = `${state.crackRelief}%`;
+        document.getElementById("val-grain").textContent = `${state.stoneGrain}%`;
+        document.getElementById("val-moss").textContent = `${state.mossVein}%`;
+        document.getElementById("val-light").textContent = `${Math.round(state.lightAngle)}°`;
+
+        updateAllOpticalFilters();
+      }
+
+      const sliderMap = [
+        ["sl-refract", "refractScale", false],
+        ["sl-dispersion", "dispersion", false],
+        ["sl-frost", "frostBlur", false],
+        ["sl-specular", "specular", false],
+        ["sl-stretch", "stretchPct", false],
+        ["sl-stiffness", "stiffness", false],
+        ["sl-damping", "damping", false],
+        ["sl-goo", "gooRadius", false],
+        ["sl-ditch", "ditchDepth", false],
+        ["sl-moat", "ditchMoat", false],
+        ["sl-skirt", "capSkirt", false],
+        ["sl-cracks", "crackDensity", true],
+        ["sl-relief", "crackRelief", true],
+        ["sl-grain", "stoneGrain", false],
+        ["sl-moss", "mossVein", true],
+        ["sl-light", "lightAngle", true]
+      ];
+
+      sliderMap.forEach(([id, prop, redrawCracks]) => {
+        const input = document.getElementById(id);
+        if (!input) return;
+        input.addEventListener("input", () => {
+          state[prop] = parseFloat(input.value);
+          syncAllParametersToDOM();
+          if (redrawCracks) regenerateAllTempleCracks();
+        });
+      });
+
+      // Presets
+      const PRESETS = {
+        balanced: { refractScale: 28, dispersion: 6, frostBlur: 3.5, specular: 92, stretchPct: 100, stiffness: 230, damping: 15, gooRadius: 9, ditchDepth: 7, ditchMoat: 6, capSkirt: 5, crackDensity: 68, crackRelief: 82, stoneGrain: 52, mossVein: 42, lightAngle: 132 },
+        iosCrystal: { refractScale: 34, dispersion: 3.5, frostBlur: 2.0, specular: 112, stretchPct: 85, stiffness: 290, damping: 19, gooRadius: 6, ditchDepth: 5, ditchMoat: 5, capSkirt: 3.5, crackDensity: 18, crackRelief: 40, stoneGrain: 20, mossVein: 10, lightAngle: 124 },
+        prismJelly: { refractScale: 48, dispersion: 13.5, frostBlur: 1.5, specular: 130, stretchPct: 165, stiffness: 160, damping: 9, gooRadius: 13, ditchDepth: 7, ditchMoat: 6, capSkirt: 5, crackDensity: 50, crackRelief: 70, stoneGrain: 40, mossVein: 45, lightAngle: 145 },
+        deepTrench: { refractScale: 22, dispersion: 4, frostBlur: 5, specular: 80, stretchPct: 70, stiffness: 310, damping: 22, gooRadius: 4, ditchDepth: 13.5, ditchMoat: 9.5, capSkirt: 8, crackDensity: 44, crackRelief: 90, stoneGrain: 62, mossVein: 24, lightAngle: 118 },
+        ancientShrine: { refractScale: 30, dispersion: 7.5, frostBlur: 3, specular: 96, stretchPct: 95, stiffness: 240, damping: 16, gooRadius: 8, ditchDepth: 11, ditchMoat: 8, capSkirt: 6.5, crackDensity: 96, crackRelief: 120, stoneGrain: 92, mossVein: 86, lightAngle: 138 }
+      };
+
+      document.querySelectorAll("[data-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const p = PRESETS[btn.getAttribute("data-preset")];
+          if (!p) return;
+          Object.assign(state, p);
+          sliderMap.forEach(([id, prop]) => {
+            const el = document.getElementById(id);
+            if (el) el.value = String(state[prop]);
+          });
+          document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b === btn));
+          syncAllParametersToDOM();
+          regenerateAllTempleCracks();
+          showToast(`Loaded "${btn.textContent.trim()}" preset`);
+        });
+      });
+
+      // Cursor Overhead Light Tracking
+      const chkCursor = document.getElementById("chk-cursor-light");
+      chkCursor?.addEventListener("change", () => {
+        state.cursorLight = chkCursor.checked;
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (!state.cursorLight) return;
+        const cx = window.innerWidth / 2;
+        const cy = window.innerHeight / 2;
+        const deg = ((Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI + 450) % 360;
+        state.lightAngle = deg;
+        const sl = document.getElementById("sl-light");
+        if (sl) sl.value = String(Math.round(deg));
+        syncAllParametersToDOM();
+        regenerateAllTempleCracks();
+      });
+
+      // Copy current CSS variables
+      document.getElementById("btn-copy-css")?.addEventListener("click", async () => {
+        const snippet = `:root {\n  --refract-scale: ${state.refractScale};\n  --dispersion: ${state.dispersion};\n  --frost-blur: ${state.frostBlur}px;\n  --specular-intensity: ${(state.specular / 100).toFixed(2)};\n  --ditch-depth: ${state.ditchDepth}px;\n  --ditch-moat: ${state.ditchMoat}px;\n  --cap-skirt: ${state.capSkirt}px;\n  --crack-density: ${(state.crackDensity / 100).toFixed(2)};\n  --crack-relief: ${(state.crackRelief / 100).toFixed(2)};\n  --stone-grain: ${(state.stoneGrain / 100).toFixed(2)};\n  --moss-vein: ${(state.mossVein / 100).toFixed(2)};\n  --light-angle: ${Math.round(state.lightAngle)}deg;\n}`;
+        try {
+          await navigator.clipboard.writeText(snippet);
+          showToast("Copied tuned CSS tokens to clipboard!");
+        } catch {
+          showToast("Tokens ready in inspector!");
+        }
+      });
+
+      // Boot
+      renderSimCatalogue();
+      renderSimEpisodes();
+      syncAllParametersToDOM();
+      bindAllRefractiveLenses();
+      requestAnimationFrame(() => {
+        regenerateAllTempleCracks();
+      });
+      window.addEventListener("resize", () => {
+        regenerateAllTempleCracks();
+      });
+    })();
+  </script>
+</body>
+</html>

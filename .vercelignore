@@ -1,0 +1,12 @@
+# Only the static desk UI (public/) is hosted on Vercel. Keep the upload lean
+# and avoid shipping local-only tooling/backend sources to the build.
+# Patterns are anchored to the repo root so web/src/ stays available to esbuild.
+/checks/
+/docs/
+/licenses/
+/scripts/
+/src/
+/.playwright-mcp/
+/design-systems.html
+/liquid-glass-and-relic-preview.html
+/README.md

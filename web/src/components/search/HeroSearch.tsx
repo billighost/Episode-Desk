@@ -142,6 +142,7 @@ const HeroSearchInner: React.FC<HeroSearchProps> = ({
       <div
         className="hero-search-shell"
         ref={wrapRef}
+        data-refract-lens="pill"
         onBlur={(e) => {
           const next = e.relatedTarget as Node | null;
           if (!next || !wrapRef.current?.contains(next)) setFocused(false);
@@ -193,7 +194,12 @@ const HeroSearchInner: React.FC<HeroSearchProps> = ({
         )}
 
         {showPanel && (
-          <div className="hero-suggest-panel" role="listbox" aria-label="Search suggestions">
+          <div
+            className="hero-suggest-panel"
+            role="listbox"
+            aria-label="Search suggestions"
+            data-refract-lens="card"
+          >
             {trimmed.length === 0 && recent.length > 0 ? (
               <>
                 <div className="hero-suggest-head">

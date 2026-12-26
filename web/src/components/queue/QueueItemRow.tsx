@@ -165,6 +165,9 @@ const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
       } ${isDragging ? "is-dragging" : ""} ${
         dragOverSide ? `is-drag-over is-drag-over-${dragOverSide}` : ""
       }`}
+      data-crack-surface="plaque"
+      data-refract-lens="card"
+      data-refract-only="glass"
       draggable={canDrag || undefined}
       onDragStart={(e) => {
         if (!canDrag) return;
@@ -214,6 +217,7 @@ const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
               <button
                 type="button"
                 className="icon-act-btn"
+                data-elastic="1"
                 disabled={busy || pendingIndex <= 0}
                 onClick={(e) => onAction(e.shiftKey ? "top" : "up", item.id)}
                 onKeyDown={(e) => {
@@ -231,6 +235,7 @@ const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
               <button
                 type="button"
                 className="icon-act-btn"
+                data-elastic="1"
                 disabled={busy || pendingIndex >= pendingTotal - 1}
                 onClick={() => onAction("down", item.id)}
                 aria-label={`Move ${unitLabel} down`}
@@ -245,6 +250,7 @@ const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
             <button
               type="button"
               className="icon-act-btn"
+              data-elastic="1"
               disabled={busy}
               onClick={() => onAction("top", item.id)}
               aria-label={`Move ${unitLabel} to top`}
@@ -258,6 +264,7 @@ const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
             <button
               type="button"
               className="icon-act-btn"
+              data-elastic="1"
               disabled={busy || item.status === "cancelling"}
               onClick={() => onAction("cancel", item.id)}
               aria-label={`Cancel ${unitLabel}`}
@@ -271,6 +278,7 @@ const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
             <button
               type="button"
               className="icon-act-btn"
+              data-elastic="1"
               disabled={busy}
               onClick={() => onAction("retry", item.id)}
               aria-label={isMissing ? `Re-download ${unitLabel}` : `Retry ${unitLabel}`}
@@ -285,6 +293,7 @@ const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
               <button
                 type="button"
                 className="icon-act-btn"
+                data-elastic="1"
                 onClick={() => onOpenFile(item.id)}
                 aria-label={`Play ${unitLabel}`}
                 title="Open in default player"
@@ -294,6 +303,7 @@ const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
               <button
                 type="button"
                 className="icon-act-btn"
+                data-elastic="1"
                 onClick={() => onRevealFile(item.id)}
                 aria-label={`Show ${unitLabel} in folder`}
                 title="Show in Explorer"
@@ -307,6 +317,7 @@ const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
             <button
               type="button"
               className="icon-act-btn danger-act"
+              data-elastic="1"
               disabled={busy}
               onClick={() => onAction("remove", item.id)}
               aria-label={`Remove ${unitLabel}`}
@@ -327,6 +338,7 @@ const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
           <button
             type="button"
             className="firn-btn-ghost q-helper-btn"
+            data-elastic="1"
             onClick={onFocusVerification}
           >
             <ExternalLink size={12} />
@@ -340,6 +352,7 @@ const QueueItemRowInner: React.FC<QueueItemRowProps> = ({
           <button
             type="button"
             className="firn-btn-ghost q-helper-btn"
+            data-elastic="1"
             disabled={busy}
             onClick={onLaunchBrave}
           >

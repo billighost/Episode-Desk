@@ -641,7 +641,7 @@ const MovieSeriesPageInner: React.FC<MovieSeriesPageProps> = ({
         Back
       </button>
 
-      <section className="series-banner" aria-label={item.title}>
+      <section className="series-banner" aria-label={item.title} data-crack-surface="monolith">
         <div className="series-poster-wrap">
           <SafeImage
             src={item.poster}
@@ -730,7 +730,11 @@ const MovieSeriesPageInner: React.FC<MovieSeriesPageProps> = ({
         </div>
       )}
 
-      <form className={`selection-dock ${slimDock ? "is-slim" : ""}`} onSubmit={handleSubmit}>
+      <form
+        className={`selection-dock ${slimDock ? "is-slim" : ""}`}
+        data-refract-lens="card"
+        onSubmit={handleSubmit}
+      >
         {!item.isMovie && item.seasons.length > 1 && (
           <div className="season-strip">
             <SeasonTabs
@@ -922,6 +926,7 @@ const MovieSeriesPageInner: React.FC<MovieSeriesPageProps> = ({
                 className={`icon-act-btn dock-options-btn ${optionsOpen ? "open" : ""} ${
                   fallback || muxSubtitles ? "is-toggled" : ""
                 }`}
+                data-elastic="1"
                 onClick={() => setOptionsOpen((v) => !v)}
                 aria-label="Download options"
                 aria-haspopup="true"
@@ -931,7 +936,12 @@ const MovieSeriesPageInner: React.FC<MovieSeriesPageProps> = ({
                 <SlidersHorizontal size={14} />
               </button>
               {optionsOpen && (
-                <div className="dock-options-popover" role="group" aria-label="Download options">
+                <div
+                  className="dock-options-popover"
+                  role="group"
+                  aria-label="Download options"
+                  data-refract-lens="card"
+                >
                   <label className="dock-option-row">
                     <input
                       type="checkbox"
@@ -964,6 +974,7 @@ const MovieSeriesPageInner: React.FC<MovieSeriesPageProps> = ({
               <button
                 type="button"
                 className="icon-act-btn dock-folder-btn"
+                data-elastic="1"
                 onClick={() =>
                   onOpenFolder({
                     title: item.title,
@@ -997,6 +1008,8 @@ const MovieSeriesPageInner: React.FC<MovieSeriesPageProps> = ({
             <button
               type="submit"
               className="firn-btn-primary"
+              data-elastic="1"
+              data-refract-lens="pill"
               disabled={busy || (!item.isMovie && Boolean(parsed.error))}
               aria-disabled={
                 busy || selectedCount === 0 || (!item.isMovie && Boolean(parsed.error))
@@ -1096,6 +1109,7 @@ const SeasonTabs: React.FC<{
             aria-selected={active}
             tabIndex={active ? 0 : -1}
             className={`season-pill ${active ? "active" : ""}`}
+            data-elastic="1"
             onClick={() => onChange(s.season)}
           >
             Season {s.season}

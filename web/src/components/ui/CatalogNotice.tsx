@@ -76,7 +76,13 @@ export const CatalogNotice: React.FC<CatalogNoticeProps> = ({
         : "Catalogue is temporarily unavailable");
 
   return (
-    <div className="notice-slab" role="status">
+    <div
+      className="notice-slab"
+      role="status"
+      data-crack-surface="plaque"
+      data-refract-lens="card"
+      data-refract-only="glass"
+    >
       <h3>{heading}</h3>
       <p>{issue.message}</p>
       <div className="notice-slab-actions">
@@ -84,6 +90,7 @@ export const CatalogNotice: React.FC<CatalogNoticeProps> = ({
           <button
             type="button"
             className="firn-btn-ghost"
+            data-elastic="1"
             onClick={onFocusVerification}
           >
             <ExternalLink size={14} />
@@ -92,18 +99,18 @@ export const CatalogNotice: React.FC<CatalogNoticeProps> = ({
         )}
         {needsBrowser && (
           <>
-            <button type="button" className="firn-btn-ghost" onClick={onLaunchBrave}>
+            <button type="button" className="firn-btn-ghost" data-elastic="1" onClick={onLaunchBrave}>
               <ExternalLink size={14} />
               Launch browser
             </button>
             {/* Upgrade #60: 1-click copy of the inspect URL + auto-connect. */}
-            <button type="button" className="firn-btn-ghost" onClick={copyInspectUrl}>
+            <button type="button" className="firn-btn-ghost" data-elastic="1" onClick={copyInspectUrl}>
               {copied ? <Check size={14} /> : <Copy size={14} />}
               {copied ? "Copied" : "Copy inspect URL"}
             </button>
           </>
         )}
-        <button type="button" className="firn-btn-primary" onClick={onRefresh}>
+        <button type="button" className="firn-btn-primary" data-elastic="1" data-refract-lens="pill" onClick={onRefresh}>
           <RefreshCw size={15} />
           {retryLabel}
         </button>

@@ -262,6 +262,9 @@ const BrowseViewInner: React.FC<BrowseViewProps> = ({
                           key={rec.title}
                           type="button"
                           className="continue-card"
+                          data-crack-surface="plaque"
+                          data-refract-lens="card"
+                          data-refract-only="glass"
                           disabled={!rec.session}
                           onClick={() => rec.session && onSelectSeries(rec.session)}
                           title={

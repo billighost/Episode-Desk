@@ -11,7 +11,7 @@
 //     fallback for ok responses.
 //   - NEVER handles /api/*, Range requests, non-GET or cross-origin requests.
 
-const CACHE_NAME = "firn-theater-v2";
+const CACHE_NAME = "firn-theater-v4";
 const CACHE_PREFIX = "firn-theater-";
 
 // Precache only the app shell so install stays fast and does not compete with
@@ -20,7 +20,12 @@ const CACHE_PREFIX = "firn-theater-";
 const PRECACHE_URLS = [
   "/",
   "/theater/theater.css",
+  "/theater/materials.css",
   "/theater/app.js",
+  "/theater/appearance.js",
+  "/theater/optical.js",
+  "/theater/cracks.js",
+  "/theater/elastic.js",
   "/theater/player.js",
   "/theater/ui.js",
   "/theater/resume.js",

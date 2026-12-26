@@ -141,6 +141,10 @@ export const FirnSnowLayer: React.FC<FirnSnowLayerProps> = ({
   return (
     <>
       <div
+        className={`firn-atmo-layer ${scrolled || detailOpen ? "is-paused" : ""}`}
+        aria-hidden="true"
+      />
+      <div
         className="firn-grain-layer"
         style={{ backgroundImage: GRAIN_URL }}
         aria-hidden="true"

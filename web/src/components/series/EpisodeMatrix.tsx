@@ -68,6 +68,8 @@ const EpisodeTile: React.FC<EpisodeTileProps> = React.memo(
         type="button"
         data-ep-index={idx}
         tabIndex={tabbable ? 0 : -1}
+        data-refract-lens="pill"
+        data-refract-only="glass"
         className={`ep-tile ${isSaved ? "is-saved" : ""} ${
           isMissing ? "is-missing" : ""
         } ${isSelected ? "is-selected" : ""}`}
@@ -283,7 +285,7 @@ const EpisodeMatrixInner: React.FC<EpisodeMatrixProps> = ({
   }, [visibleEpisodes, focusIdx]);
 
   return (
-    <div className="episode-matrix-wrap">
+    <div className="episode-matrix-wrap" data-crack-surface="plaque">
       {(useChunks || hasSnapshotData) && (
         <div className="episode-matrix-toolbar">
           {useChunks && (
@@ -430,6 +432,7 @@ const EpisodeMatrixInner: React.FC<EpisodeMatrixProps> = ({
                 <button
                   type="button"
                   className={`firn-btn-ghost ${isSelected ? "toggled" : ""}`}
+                  data-elastic="1"
                   aria-pressed={isSelected}
                   onClick={(e) => onToggleEpisode(ep.number, e.shiftKey)}
                 >
@@ -448,7 +451,12 @@ const EpisodeMatrixInner: React.FC<EpisodeMatrixProps> = ({
           aria-label={`Episode ${previewEntry.number} snapshot`}
           onClick={() => setPreviewEp(null)}
         >
-          <div className="episode-snapshot-preview-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="episode-snapshot-preview-card"
+            data-refract-lens="card"
+            data-refract-only="glass"
+            onClick={(e) => e.stopPropagation()}
+          >
             <SafeImage
               src={previewEntry.snapshot}
               alt={`Episode ${previewEntry.number} snapshot`}
@@ -464,6 +472,8 @@ const EpisodeMatrixInner: React.FC<EpisodeMatrixProps> = ({
               <button
                 type="button"
                 className="firn-btn-primary"
+                data-elastic="1"
+                data-refract-lens="pill"
                 onClick={() => {
                   onToggleEpisode(previewEntry.number, false);
                   setPreviewEp(null);

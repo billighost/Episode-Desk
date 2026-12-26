@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "build": "esbuild web/src/main.tsx --bundle --minify --legal-comments=eof --loader:.woff2=file --loader:.woff=file --loader:.jpg=file --outdir=public --entry-names=desk --asset-names=[name] && node -e \"require('fs').copyFileSync('web/index.html','public/index.html')\"",
     "download": "node src/cli.mjs",
-    "test:e2e": "node checks/tabs-verify.mjs && node checks/v3-verify.mjs && node checks/movies-verify.mjs && node checks/upgrades-verify.mjs && node checks/upgrades2-verify.mjs && node checks/ui-verify.mjs && node checks/manager-verify.mjs && node checks/theater-verify.mjs && node checks/theater-pro-verify.mjs && node checks/theater-media-verify.mjs && node checks/navbar-theater-verify.mjs && node checks/picker-verify.mjs && node checks/zip-verify.mjs"
+    "test:e2e": "node checks/tabs-verify.mjs && node checks/v3-verify.mjs && node checks/movies-verify.mjs && node checks/upgrades-verify.mjs && node checks/upgrades2-verify.mjs && node checks/ui-verify.mjs && node checks/manager-verify.mjs && node checks/theater-verify.mjs && node checks/theater-pro-verify.mjs && node checks/theater-media-verify.mjs && node checks/theater-materials-verify.mjs && node checks/materials-verify.mjs && node checks/navbar-theater-verify.mjs && node checks/picker-verify.mjs && node checks/zip-verify.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",
