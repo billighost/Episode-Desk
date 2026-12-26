@@ -41,9 +41,15 @@ import {
 } from "./files.mjs";
 import { streamZip } from "./zip.mjs";
 
-const THEATER_DIR = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC_DIR = path.resolve(THEATER_DIR, "..", "..", "public");
-const PDFJS_DIR = path.resolve(THEATER_DIR, "..", "..", "node_modules", "pdfjs-dist");
+const THEATER_DIR =
+  process.env.EPISODE_DESK_THEATER_DIR ||
+  path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR =
+  process.env.EPISODE_DESK_PUBLIC_DIR ||
+  path.resolve(THEATER_DIR, "..", "..", "public");
+const PDFJS_DIR =
+  process.env.EPISODE_DESK_PDFJS_DIR ||
+  path.resolve(THEATER_DIR, "..", "..", "node_modules", "pdfjs-dist");
 const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 

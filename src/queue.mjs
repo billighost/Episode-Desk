@@ -355,13 +355,15 @@ const activeStates = new Set([
   "importing",
 ]);
 
-export const storePath = path.join(
-  process.env.LOCALAPPDATA ||
-    process.env.XDG_DATA_HOME ||
-    path.join(os.homedir(), ".local", "share"),
-  "episode-desk",
-  "queue-v2.json",
-);
+export const storePath = process.env.EPISODE_DESK_STATE_DIR
+  ? path.join(process.env.EPISODE_DESK_STATE_DIR, "queue-v2.json")
+  : path.join(
+      process.env.LOCALAPPDATA ||
+        process.env.XDG_DATA_HOME ||
+        path.join(os.homedir(), ".local", "share"),
+      "episode-desk",
+      "queue-v2.json",
+    );
 
 function lockStore(file) {
   if (!file) return () => {};

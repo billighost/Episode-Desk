@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { createReadStream, existsSync, readFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -22,7 +22,22 @@ import { downloadDir, prepareAnimeDownload, runDownload } from "./runner.mjs";
 const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 
-const publicDir = fileURLToPath(new URL("../public/", import.meta.url));
+const publicDir =
+  process.env.EPISODE_DESK_PUBLIC_DIR ||
+  fileURLToPath(new URL("../public/", import.meta.url));
+
+function readPackageVersion() {
+  try {
+    return (
+      JSON.parse(
+        readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+      ).version || "0.0.0"
+    );
+  } catch {
+    return "0.0.0";
+  }
+}
+const packageVersion = readPackageVersion();
 
 // Upgrade #39: Firn Archive mark as an SVG favicon (celadon ridge on crust).
 const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none"><rect x="2.5" y="2.5" width="43" height="43" rx="4" fill="#F6F3EC" stroke="#18201D" stroke-width="2"/><path d="M6 6H42V24.5C34 21 26 28.5 17 26C12 24.6 8.8 25.5 6 27V6Z" fill="#18201D"/><rect x="18" y="11" width="12" height="7.5" rx="1" stroke="#F6F3EC" stroke-width="1.5"/><circle cx="35" cy="14.5" r="2.5" fill="#1F665E"/><path d="M8 32.5C16 29.5 26 35 40 30.5" stroke="#1F665E" stroke-width="1.6"/><path d="M8 37.5C18 35.2 28 39.2 40 36" stroke="#18201D" stroke-width="1.2" stroke-dasharray="2 2.2"/></svg>`;
@@ -90,6 +105,7 @@ export function createDeskServer({
     ["localhost", "127.0.0.1"].map((h) => "http://" + h + ":" + port),
   );
   const sseClients = new Set();
+  const controlToken = process.env.EPISODE_DESK_CONTROL_TOKEN || null;
 
   // Push the latest theater state to every open desk tab (PIN rotation,
   // session revoke, toggle, idle-lock changes) so popovers/QR never go stale.
@@ -631,6 +647,39 @@ export function createDeskServer({
         "Content-Security-Policy",
         "default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; font-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
       );
+
+      if (req.method === "GET" && url.pathname === "/api/health") {
+        return json(200, {
+          ok: true,
+          app: "episode-desk",
+          version: packageVersion,
+          pid: process.pid,
+          port,
+        });
+      }
+
+      // Desktop shell control endpoint: only enabled when the Tauri shell
+      // passes a random token via env. Requires the local Origin header and
+      // a timing-safe token match.
+      if (req.method === "POST" && url.pathname === "/api/shutdown") {
+        if (!controlToken) return json(404, { error: "Not found." });
+        if (req.headers.origin !== origin)
+          return json(403, { error: "Use the local Episode Desk tab." });
+        const provided = Buffer.from(String(req.headers["x-desk-token"] || ""), "utf8");
+        const expected = Buffer.from(controlToken, "utf8");
+        if (
+          provided.length !== expected.length ||
+          !timingSafeEqual(provided, expected)
+        ) {
+          return json(403, { error: "Invalid control token." });
+        }
+        res.once("finish", () => {
+          setImmediate(() => {
+            Promise.resolve(stop()).finally(() => process.exit(0));
+          });
+        });
+        return json(200, { ok: true });
+      }
 
       if (req.method === "GET" && url.pathname === "/api/state") {
         return json(200, {
@@ -1381,25 +1430,27 @@ export function createDeskServer({
     );
   });
 
-  return {
-    server,
-    stop: async () => {
-      for (const client of sseClients) {
-        client.destroy();
-      }
-      sseClients.clear();
-      if (watchTimer) clearInterval(watchTimer);
-      await stopTheaterServer();
-      await folderPicker.dispose();
-      await tempSweepDone;
-      const closed = new Promise((resolve) => server.close(resolve));
-      await queue.stop();
-      await catalog.close();
-      await moviesCatalog.close();
-      await braveSession.disconnect();
-      await closed;
-    },
-  };
+  async function stop() {
+    for (const client of sseClients) {
+      client.destroy();
+    }
+    sseClients.clear();
+    if (watchTimer) clearInterval(watchTimer);
+    await stopTheaterServer();
+    await folderPicker.dispose();
+    await tempSweepDone;
+    const closed = new Promise((resolve) => {
+      server.close(resolve);
+      server.closeAllConnections?.();
+    });
+    await queue.stop();
+    await catalog.close();
+    await moviesCatalog.close();
+    await braveSession.disconnect();
+    await closed;
+  }
+
+  return { server, stop };
 }
 
 if (
@@ -1421,5 +1472,27 @@ if (
   server.listen(port, "127.0.0.1", () =>
     console.log("Episode Desk is ready. Open http://127.0.0.1:" + port),
   );
-  for (const event of ["SIGTERM", "SIGINT"]) process.once(event, stop);
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    Promise.resolve(stop()).finally(() => process.exit(0));
+  };
+  const parentPid = Number(process.env.EPISODE_DESK_PARENT_PID || 0);
+  if (Number.isInteger(parentPid) && parentPid > 0) {
+    const parentTimer = setInterval(() => {
+      try {
+        process.kill(parentPid, 0);
+      } catch {
+        clearInterval(parentTimer);
+        shutdown();
+      }
+    }, 2000);
+    parentTimer.unref?.();
+    process.stdin.resume();
+    process.stdin.on("end", shutdown);
+    process.stdin.on("close", shutdown);
+    process.stdin.on("error", () => {});
+  }
+  for (const event of ["SIGTERM", "SIGINT"]) process.once(event, shutdown);
 }
