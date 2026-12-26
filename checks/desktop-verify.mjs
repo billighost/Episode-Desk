@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { buildUnixPickerCommand, createNativeFolderPicker } from "../src/folder-picker.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER_ENTRY = path.join(ROOT, "src", "server.mjs");
@@ -283,6 +284,131 @@ test("source server: parent watchdog exits and releases the lock when the parent
     await stopChild(dummyParent);
     await sandbox.cleanup();
   }
+});
+
+test("folder picker: unix dialog command builder (darwin osascript, linux zenity)", () => {
+  assert.equal(buildUnixPickerCommand("win32"), null);
+  assert.equal(buildUnixPickerCommand("freebsd"), null);
+
+  const plain = buildUnixPickerCommand("darwin");
+  assert.deepEqual(plain, {
+    command: "osascript",
+    args: ["-e", "POSIX path of (choose folder)"],
+  });
+
+  const mac = buildUnixPickerCommand("darwin", {
+    description: 'Pick a\\b "folder"',
+    initialPath: "/tmp/a",
+  });
+  assert.equal(mac.command, "osascript");
+  assert.equal(mac.args.length, 2);
+  assert.equal(mac.args[0], "-e");
+  assert.equal(
+    mac.args[1],
+    'POSIX path of (choose folder with prompt "Pick a\\\\b \\"folder\\"" default location POSIX file "/tmp/a")',
+  );
+
+  const linux = buildUnixPickerCommand("linux", {
+    description: "Add folder",
+    initialPath: "/tmp/a/",
+  });
+  assert.deepEqual(linux, {
+    command: "zenity",
+    args: [
+      "--file-selection",
+      "--directory",
+      "--title=Add folder",
+      "--filename=/tmp/a/",
+    ],
+  });
+
+  const linuxDefaults = buildUnixPickerCommand("linux", { initialPath: "/" });
+  assert.deepEqual(linuxDefaults, {
+    command: "zenity",
+    args: [
+      "--file-selection",
+      "--directory",
+      "--title=Choose a folder",
+      "--filename=/",
+    ],
+  });
+});
+
+test("folder picker: unix pick handles success, cancel, kdialog fallback and missing tools", async () => {
+  const calls = [];
+  const make = (platform, responder) =>
+    createNativeFolderPicker({
+      platform,
+      dialogRunner: async (command, args) => {
+        calls.push({ command, args });
+        return responder(command, args);
+      },
+    });
+  const ENOENT = () => Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" });
+
+  let picker = make("darwin", async () => ({
+    code: 0,
+    stdout: "/Users/me/Movies/\n",
+    stderr: "",
+    error: null,
+  }));
+  assert.equal(await picker.pick({ description: "Pick" }), "/Users/me/Movies");
+  assert.equal(calls.at(-1).command, "osascript");
+  await picker.dispose();
+
+  picker = make("darwin", async () => ({
+    code: 1,
+    stdout: "",
+    stderr: "execution error: User canceled. (-128)",
+    error: null,
+  }));
+  assert.equal(await picker.pick({}), null);
+  await picker.dispose();
+
+  picker = make("linux", async () => ({
+    code: 0,
+    stdout: "/home/me/Media\n",
+    stderr: "",
+    error: null,
+  }));
+  assert.equal(await picker.pick({ description: "Add folder" }), "/home/me/Media");
+  assert.equal(calls.at(-1).command, "zenity");
+  await picker.dispose();
+
+  picker = make("linux", async () => ({ code: 1, stdout: "", stderr: "", error: null }));
+  assert.equal(await picker.pick({}), null);
+  await picker.dispose();
+
+  picker = make("linux", async (command) =>
+    command === "zenity"
+      ? { code: null, stdout: "", stderr: "", error: ENOENT() }
+      : { code: 0, stdout: "/home/me/K\n", stderr: "", error: null },
+  );
+  assert.equal(
+    await picker.pick({ description: "Pick it", initialPath: "/home/me" }),
+    "/home/me/K",
+  );
+  assert.equal(calls.at(-1).command, "kdialog");
+  assert.deepEqual(calls.at(-1).args, [
+    "--getexistingdirectory",
+    "/home/me",
+    "--title",
+    "Pick it",
+  ]);
+  await picker.dispose();
+
+  picker = make("linux", async () => ({
+    code: null,
+    stdout: "",
+    stderr: "",
+    error: ENOENT(),
+  }));
+  await assert.rejects(picker.pick({}), /Install zenity or kdialog/);
+  await picker.dispose();
+
+  picker = make("freebsd", async () => ({ code: 0, stdout: "", stderr: "", error: null }));
+  await assert.rejects(picker.pick({}), /only available on Windows/);
+  await picker.dispose();
 });
 
 let failed = 0;

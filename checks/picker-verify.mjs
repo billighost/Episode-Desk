@@ -378,7 +378,7 @@ try {
   {
     let fallbackCalls = 0;
     const picker = createNativeFolderPicker({
-      platform: "linux",
+      platform: "freebsd",
       fallbackRunner: async () => {
         fallbackCalls += 1;
         return "should-not-be-used";

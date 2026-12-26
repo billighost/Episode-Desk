@@ -13,9 +13,97 @@
 // fall back to a one-shot PowerShell invocation so the feature never breaks.
 
 import { spawn } from "node:child_process";
+import os from "node:os";
 
 const PICKER_UNAVAILABLE_MESSAGE =
   "The native folder picker is only available on Windows.";
+const UNIX_PICKER_UNAVAILABLE_MESSAGE =
+  "The native folder picker is unavailable. Install zenity or kdialog and try again.";
+
+function appleScriptString(value) {
+  return '"' + String(value ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+}
+
+/**
+ * Build the native folder-dialog command for macOS (osascript) or Linux
+ * (zenity). Returns null for platforms without a supported dialog.
+ */
+export function buildUnixPickerCommand(
+  platform,
+  { description = "", initialPath = "" } = {},
+) {
+  if (platform === "darwin") {
+    let script = "POSIX path of (choose folder";
+    if (description) script += ` with prompt ${appleScriptString(description)}`;
+    if (initialPath) {
+      script += ` default location POSIX file ${appleScriptString(initialPath)}`;
+    }
+    script += ")";
+    return { command: "osascript", args: ["-e", script] };
+  }
+  if (platform === "linux") {
+    const args = [
+      "--file-selection",
+      "--directory",
+      `--title=${description || "Choose a folder"}`,
+    ];
+    if (initialPath) {
+      const dir = String(initialPath);
+      args.push(`--filename=${dir.endsWith("/") ? dir : dir + "/"}`);
+    }
+    return { command: "zenity", args };
+  }
+  return null;
+}
+
+function runDialogCommand(command, args, { timeoutMs = 120000 } = {}) {
+  return new Promise((resolve) => {
+    let child;
+    let settled = false;
+    let stdout = "";
+    let stderr = "";
+    let timer = null;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(result);
+    };
+    try {
+      child = spawn(command, args, {
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      });
+    } catch (err) {
+      resolve({ code: null, stdout: "", stderr: "", error: err });
+      return;
+    }
+    timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {}
+      finish({
+        code: null,
+        stdout: "",
+        stderr: "Folder picker timed out.",
+        error: Object.assign(new Error("Folder picker timed out."), {
+          code: "ETIMEDOUT",
+        }),
+      });
+    }, timeoutMs);
+    timer.unref?.();
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk) => {
+      if (stderr.length < 2000) stderr += chunk;
+    });
+    child.on("error", (err) => finish({ code: null, stdout, stderr, error: err }));
+    child.on("close", (code) => finish({ code, stdout, stderr, error: null }));
+  });
+}
 
 function encodeUtf8(value) {
   return Buffer.from(String(value ?? ""), "utf8").toString("base64");
@@ -133,6 +221,10 @@ const DEFAULT_WORKER_ARGS = [
 
 export function createNativeFolderPicker(options = {}) {
   const platform = options.platform ?? process.platform;
+  const dialogRunner =
+    typeof options.dialogRunner === "function"
+      ? options.dialogRunner
+      : runDialogCommand;
   const workerCommand = options.command ?? DEFAULT_WORKER_COMMAND;
   const workerArgs = Array.isArray(options.args)
     ? options.args
@@ -441,12 +533,74 @@ export function createNativeFolderPicker(options = {}) {
     }
   }
 
-  function pick(pickOptions = {}) {
-    if (platform !== "win32") {
-      return Promise.reject(new Error(PICKER_UNAVAILABLE_MESSAGE));
+  async function pickUnix(pickOptions = {}) {
+    const spec = buildUnixPickerCommand(platform, {
+      description: pickOptions.description ?? "Choose a folder to allow in Firn Theater",
+      initialPath: pickOptions.initialPath ?? "",
+    });
+    if (!spec) throw new Error(PICKER_UNAVAILABLE_MESSAGE);
+    if (platform === "darwin") {
+      const res = await dialogRunner(spec.command, spec.args);
+      if (res.error) {
+        if (res.error.code === "ENOENT") {
+          throw new Error("The folder picker requires osascript on macOS.");
+        }
+        throw new Error(res.error.message || "The folder picker failed.");
+      }
+      if (res.code !== 0) {
+        const message = res.stderr.trim();
+        if (res.code === 1 || /-128/.test(message) || /User canceled/i.test(message)) {
+          return null;
+        }
+        throw new Error(message || "The folder picker failed.");
+      }
+      const selected = res.stdout.trim();
+      if (!selected) return null;
+      return selected.length > 1 && selected.endsWith("/")
+        ? selected.replace(/\/+$/, "") || "/"
+        : selected;
     }
+    // Linux: prefer zenity, fall back to kdialog only when zenity is absent.
+    const zenity = await dialogRunner(spec.command, spec.args);
+    if (!zenity.error) {
+      if (zenity.code === 0) return zenity.stdout.trim() || null;
+      if (zenity.code === 1) return null;
+      throw new Error(zenity.stderr.trim() || "The folder picker failed.");
+    }
+    if (zenity.error.code !== "ENOENT") {
+      throw new Error(zenity.error.message || "The folder picker failed.");
+    }
+    const kdialog = await dialogRunner("kdialog", [
+      "--getexistingdirectory",
+      String(pickOptions.initialPath || os.homedir()),
+      "--title",
+      String(pickOptions.description || "Choose a folder"),
+    ]);
+    if (kdialog.error) {
+      if (kdialog.error.code === "ENOENT") {
+        throw new Error(UNIX_PICKER_UNAVAILABLE_MESSAGE);
+      }
+      throw new Error(kdialog.error.message || "The folder picker failed.");
+    }
+    if (kdialog.code === 0) return kdialog.stdout.trim() || null;
+    if (kdialog.code === 1) return null;
+    throw new Error(kdialog.stderr.trim() || "The folder picker failed.");
+  }
+
+  function pick(pickOptions = {}) {
     if (disposed) {
       return Promise.reject(new Error("The folder picker was closed."));
+    }
+    if (platform !== "win32") {
+      const result = opChain.then(
+        () => pickUnix(pickOptions),
+        () => pickUnix(pickOptions),
+      );
+      opChain = result.then(
+        () => undefined,
+        () => undefined,
+      );
+      return result;
     }
     const run = async () => {
       if (disposed) throw new Error("The folder picker was closed.");
