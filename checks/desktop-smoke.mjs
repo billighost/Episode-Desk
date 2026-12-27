@@ -11,7 +11,7 @@
 
 import { strict as assert } from "node:assert";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -108,6 +108,43 @@ function killApp() {
   }
 }
 
+// Parse the parent PID (field 4) from /proc/<pid>/stat. The comm field (2) can
+// contain spaces and parentheses, so parse from the last ')'.
+function parseProcStatPpid(statText) {
+  const close = statText.lastIndexOf(")");
+  if (close < 0) return null;
+  const fields = statText.slice(close + 1).trim().split(/\s+/);
+  const ppid = Number(fields[1]);
+  return Number.isInteger(ppid) && ppid > 0 ? ppid : null;
+}
+
+function linuxEngineParentPid(enginePid) {
+  if (platform !== "linux") return null;
+  try {
+    const statText = readFileSync(`/proc/${enginePid}/stat`, "utf8");
+    return parseProcStatPpid(statText);
+  } catch {
+    return null;
+  }
+}
+
+// Kill the actual application process. On Linux the AppImage runtime wrapper
+// forks the real app, so the engine's parent process is the app to kill.
+function killScenarioApp(healthPid) {
+  let viaPpid = null;
+  if (platform === "linux") {
+    viaPpid = linuxEngineParentPid(healthPid);
+  }
+  if (platform === "linux" && viaPpid && viaPpid !== child.pid) {
+    console.log(`smoke: killing real app process ${viaPpid} (parent of engine ${healthPid})`);
+    try {
+      process.kill(viaPpid, "SIGKILL");
+    } catch {}
+    return;
+  }
+  killApp();
+}
+
 let failed = false;
 try {
   console.log(`smoke: launched ${appPath} (pid ${child.pid}) for ${platform}`);
@@ -133,7 +170,7 @@ try {
     `smoke: PASS engine healthy (version ${health.version}, pid ${health.pid}, port ${health.port})`,
   );
 
-  killApp();
+  killScenarioApp(health.pid);
   await waitFor(
     async () => {
       try {
