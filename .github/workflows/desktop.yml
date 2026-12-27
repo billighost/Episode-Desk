@@ -136,8 +136,9 @@ jobs:
             **Bundled:** Node.js 24.24.0 runtime and FFmpeg (GPL-3.0-or-later, ffmpeg-static b6.1.1).
           releaseDraft: false
           prerelease: false
-          uploadUpdaterJson: true
+          includeUpdaterJson: true
           updaterJsonPreferNsis: true
+          retryAttempts: 2
       - name: Upload non-release artifacts
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
@@ -149,9 +150,10 @@ jobs:
             desktop/src-tauri/target/**/release/bundle/**/*.msi
             desktop/src-tauri/target/**/release/bundle/**/*.deb
             desktop/src-tauri/target/**/release/bundle/**/*.AppImage
-            desktop/src-tauri/target/**/release/bundle/**/*.dmg
             desktop/src-tauri/target/**/release/bundle/**/*.tar.gz
             desktop/src-tauri/target/**/release/bundle/**/*.sig
+            desktop/src-tauri/target/**/release/bundle/macos/*.app/Contents/**
+          include-hidden-files: true
       - name: Smoke launch (Windows)
         if: matrix.platform == 'win32'
         shell: pwsh
