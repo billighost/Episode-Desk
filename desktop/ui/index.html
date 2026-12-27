@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Episode Desk</title>
+    <style>
+      :root {
+        --bg: #eae5dc;
+        --crust: #f6f3ec;
+        --ink: #18201d;
+        --ink-2: #54605b;
+        --celadon: #1f665e;
+        --rule: #ccc5b7;
+        --error-bg: #f3dfd9;
+        --error-ink: #93371b;
+        --error-rule: #dfb6aa;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #14181a;
+          --crust: #1c2321;
+          --ink: #e8e9e4;
+          --ink-2: #a9b3ae;
+          --celadon: #6fb3a8;
+          --rule: #2e3a36;
+          --error-bg: #3a221c;
+          --error-ink: #f0b6a6;
+          --error-rule: #6a3a2e;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(1200px 600px at 50% -10%, rgba(246, 243, 236, 0.75), transparent 70%),
+          var(--bg);
+        color: var(--ink);
+        font-family: "DM Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background:
+            radial-gradient(1200px 600px at 50% -10%, rgba(111, 179, 168, 0.08), transparent 70%),
+            var(--bg);
+        }
+      }
+      main {
+        width: min(440px, calc(100vw - 48px));
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        text-align: center;
+      }
+      .mark {
+        width: 64px;
+        height: 64px;
+        border-radius: 10px;
+        background: var(--crust);
+        box-shadow: 0 10px 28px rgba(24, 32, 29, 0.12);
+      }
+      h1 {
+        margin: 0;
+        font-family: "Fraunces", Georgia, "Times New Roman", serif;
+        font-size: 26px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+      .status {
+        margin: 0;
+        color: var(--ink-2);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      .bar {
+        position: relative;
+        width: 148px;
+        height: 3px;
+        border-radius: 99px;
+        overflow: hidden;
+        background: rgba(31, 102, 94, 0.16);
+      }
+      .bar::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, transparent, var(--celadon), transparent);
+        animation: ridge 1.35s ease-in-out infinite;
+      }
+      @keyframes ridge {
+        0% { transform: translateX(-120%); }
+        100% { transform: translateX(340%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bar::after { animation: none; width: 100%; opacity: 0.65; }
+      }
+      #error {
+        display: none;
+        width: 100%;
+        text-align: left;
+        padding: 16px 18px;
+        border-radius: 10px;
+        background: var(--error-bg);
+        border: 1px solid var(--error-rule);
+        color: var(--error-ink);
+        font-size: 13px;
+        line-height: 1.55;
+        user-select: text;
+      }
+      #error.visible { display: block; }
+      #error strong { display: block; margin-bottom: 6px; font-size: 14px; }
+      #error code {
+        display: block;
+        margin-top: 10px;
+        padding: 8px 10px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.06);
+        color: inherit;
+        font-family: "IBM Plex Mono", Consolas, monospace;
+        font-size: 11px;
+        word-break: break-all;
+      }
+      body.failed .bar, body.failed .status { display: none; }
+    </style>
+    <script>
+      window.__deskError = function (message, logPath) {
+        document.body.classList.add("failed");
+        var box = document.getElementById("error");
+        var msg = document.getElementById("error-message");
+        var log = document.getElementById("error-log");
+        if (msg) msg.textContent = String(message || "Episode Desk could not start its engine.");
+        if (log) log.textContent = String(logPath || "");
+        if (box) box.classList.add("visible");
+      };
+    </script>
+  </head>
+  <body>
+    <main>
+      <svg class="mark" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="2.5" y="2.5" width="43" height="43" rx="4" fill="#F6F3EC" stroke="#18201D" stroke-width="2" />
+        <path d="M6 6H42V24.5C34 21 26 28.5 17 26C12 24.6 8.8 25.5 6 27V6Z" fill="#18201D" />
+        <rect x="18" y="11" width="12" height="7.5" rx="1" stroke="#F6F3EC" stroke-width="1.5" />
+        <circle cx="35" cy="14.5" r="2.5" fill="#1F665E" />
+        <path d="M8 32.5C16 29.5 26 35 40 30.5" stroke="#1F665E" stroke-width="1.6" />
+        <path d="M8 37.5C18 35.2 28 39.2 40 36" stroke="#18201D" stroke-width="1.2" stroke-dasharray="2 2.2" />
+      </svg>
+      <h1>Episode Desk</h1>
+      <p class="status" id="status">Waking the studio…</p>
+      <div class="bar" aria-hidden="true"></div>
+      <div id="error" role="alert">
+        <strong>Episode Desk could not start</strong>
+        <span id="error-message"></span>
+        <code id="error-log"></code>
+      </div>
+    </main>
+  </body>
+</html>
