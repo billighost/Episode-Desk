@@ -8,12 +8,15 @@
 //
 // Without --sig, the signature is read from the manifest entry for --platform.
 // Without --public-key, the key is read from desktop/src-tauri/tauri.conf.json.
+//
+// Offline fixture (CI): checks/fixtures/desktop-update/{latest.json,update.bin,update.bin.pubkey}
+// was signed with a throwaway key so the verifier can run in checks/desktop-verify.mjs.
 
 import { strict as assert } from "node:assert";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -27,19 +30,6 @@ function parseArgs(argv) {
   }
   return args;
 }
-
-const args = parseArgs(process.argv.slice(2));
-if (!args.manifest || !args.platform || !args.file) {
-  console.error(
-    "usage: node checks/desktop-update-verify.mjs --manifest <latest.json> --platform <key> --file <artifact> [--sig <file>] [--public-key <base64>]",
-  );
-  process.exit(2);
-}
-
-const manifest = JSON.parse(readFileSync(path.resolve(args.manifest), "utf8"));
-const entry = manifest.platforms?.[args.platform];
-assert.ok(entry, `manifest has no platform entry: ${args.platform}`);
-assert.ok(entry.signature, "manifest entry has no signature");
 
 function publicKeyFromConfig() {
   const conf = JSON.parse(
@@ -119,37 +109,66 @@ export function verifyMinisign({ content, signatureB64, publicKeyB64 }) {
   return { ok: true, reason: null };
 }
 
-const content = readFileSync(path.resolve(args.file));
-const publicKey = args["public-key"] || publicKeyFromConfig();
-const signature =
-  args.sig
-    ? readFileSync(path.resolve(args.sig), "utf8")
-    : entry.signature;
+export function verifyReleaseArtifact({ manifest, platform, content, signature, publicKeyB64 }) {
+  const entry = manifest.platforms?.[platform];
+  assert.ok(entry, `manifest has no platform entry: ${platform}`);
+  const sigText = signature ?? entry.signature;
+  assert.ok(sigText, "manifest entry has no signature");
 
-const good = verifyMinisign({ content, signatureB64: signature, publicKeyB64: publicKey });
-assert.equal(good.ok, true, `release signature should verify: ${good.reason}`);
-console.log(`PASS signature verifies (${args.platform}, ${entry.url})`);
+  const good = verifyMinisign({ content, signatureB64: sigText, publicKeyB64 });
+  assert.equal(good.ok, true, `release signature should verify: ${good.reason}`);
 
-// Tampered signature: flip one byte in the signature blob (line 2).
-const sigText = Buffer.from(signature, "base64").toString("utf8").trim().split(/\r?\n/);
-const blob = Buffer.from(sigText[1], "base64");
-blob[10] ^= 0x01;
-sigText[1] = blob.toString("base64");
-const badSig = verifyMinisign({
-  content,
-  signatureB64: Buffer.from(sigText.join("\n"), "utf8").toString("base64"),
-  publicKeyB64: publicKey,
-});
-assert.equal(badSig.ok, false, "tampered signature must be rejected");
-console.log(`PASS tampered signature rejected (${badSig.reason})`);
+  // Tampered signature: flip one byte in the signature blob (line 2).
+  const lines = Buffer.from(sigText, "base64").toString("utf8").trim().split(/\r?\n/);
+  const blob = Buffer.from(lines[1], "base64");
+  blob[10] ^= 0x01;
+  lines[1] = blob.toString("base64");
+  const badSig = verifyMinisign({
+    content,
+    signatureB64: Buffer.from(lines.join("\n"), "utf8").toString("base64"),
+    publicKeyB64,
+  });
+  assert.equal(badSig.ok, false, "tampered signature must be rejected");
 
-// Tampered content: flip one byte of the artifact copy.
-const tampered = Buffer.from(content);
-tampered[tampered.length - 1] ^= 0x01;
-const badContent = verifyMinisign({
-  content: tampered,
-  signatureB64: signature,
-  publicKeyB64: publicKey,
-});
-assert.equal(badContent.ok, false, "tampered content must be rejected");
-console.log(`PASS tampered content rejected (${badContent.reason})`);
+  // Tampered content: flip one byte of the artifact copy.
+  const tampered = Buffer.from(content);
+  tampered[tampered.length - 1] ^= 0x01;
+  const badContent = verifyMinisign({
+    content: tampered,
+    signatureB64: sigText,
+    publicKeyB64,
+  });
+  assert.equal(badContent.ok, false, "tampered content must be rejected");
+  return { good, badSig, badContent, entry };
+}
+
+function runCli() {
+  const args = parseArgs(process.argv.slice(2));
+  if (!args.manifest || !args.platform || !args.file) {
+    console.error(
+      "usage: node checks/desktop-update-verify.mjs --manifest <latest.json> --platform <key> --file <artifact> [--sig <file>] [--public-key <base64>]",
+    );
+    process.exit(2);
+  }
+  const manifest = JSON.parse(readFileSync(path.resolve(args.manifest), "utf8"));
+  const content = readFileSync(path.resolve(args.file));
+  const publicKey = args["public-key"] || publicKeyFromConfig();
+  const signature = args.sig ? readFileSync(path.resolve(args.sig), "utf8") : undefined;
+  const result = verifyReleaseArtifact({
+    manifest,
+    platform: args.platform,
+    content,
+    signature,
+    publicKeyB64: publicKey,
+  });
+  console.log(`PASS signature verifies (${args.platform}, ${result.entry.url})`);
+  console.log(`PASS tampered signature rejected (${result.badSig.reason})`);
+  console.log(`PASS tampered content rejected (${result.badContent.reason})`);
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
+  runCli();
+}

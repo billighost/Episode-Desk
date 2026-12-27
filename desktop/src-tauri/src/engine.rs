@@ -195,17 +195,41 @@ impl Engine {
                 _ => break,
             }
         }
-        let _ = child.kill();
+        kill_engine_tree(child);
         let _ = child.wait();
     }
 }
 
+// On Windows child.kill() only terminates the Node process itself; ffmpeg
+// grandchildren spawned by the theater would survive as orphans. A tree kill
+// reaches the whole process tree on the hard-timeout path (the graceful
+// /api/shutdown path already stops children from Node).
+#[cfg(windows)]
+fn kill_engine_tree(child: &mut Child) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let pid = child.id().to_string();
+    let _ = Command::new("taskkill")
+        .args(["/PID", pid.as_str(), "/T", "/F"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    let _ = child.kill();
+}
+
+#[cfg(not(windows))]
+fn kill_engine_tree(child: &mut Child) {
+    let _ = child.kill();
+}
+
 pub struct EngineState(pub Mutex<Option<Engine>>);
 
-fn random_token() -> String {
+fn random_token() -> Result<String, String> {
     let mut bytes = [0u8; 16];
-    let _ = getrandom::getrandom(&mut bytes);
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    getrandom::getrandom(&mut bytes)
+        .map_err(|e| format!("Could not generate a control token: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 fn ensure_log_dir(app: &AppHandle) -> PathBuf {
@@ -265,14 +289,36 @@ fn navigate(window: &WebviewWindow, port: u16) -> Result<(), String> {
         .map_err(|e| format!("Could not open Episode Desk UI: {e}"))
 }
 
-fn show_error(window: &WebviewWindow, message: &str, log_path: &Path) {
+// Tauri's content-security-policy for the bundled splash allows only 'self'
+// and inline scripts; the helper stays inside the page's own script tag.
+fn show_error_script(message: &str, log_path: &Path) -> String {
     let msg = serde_json::to_string(message)
         .unwrap_or_else(|_| "\"Episode Desk could not start.\"".to_string());
     let log = serde_json::to_string(&log_path.display().to_string())
         .unwrap_or_else(|_| "\"\"".to_string());
-    let _ = window.eval(&format!(
-        "window.__deskError && window.__deskError({msg}, {log})"
-    ));
+    format!(
+        "(function(){{if(typeof window.__deskError==='function'){{window.__deskError({msg},{log});return true;}}return false;}})()"
+    )
+}
+
+// The error screen is delivered by calling __deskError in the splash page.
+// The splash can still be loading when the engine fails (cold WebView, slow
+// disk), in which case __deskError is not registered yet and a single eval is
+// silently lost. __deskError is idempotent, so re-issue the call for a
+// bounded window until the page has had time to register it.
+const ERROR_RETRY_WINDOW: Duration = Duration::from_secs(5);
+const ERROR_RETRY_INTERVAL: Duration = Duration::from_millis(200);
+
+fn show_error(window: &WebviewWindow, message: &str, log_path: &Path) {
+    let script = show_error_script(message, log_path);
+    let deadline = Instant::now() + ERROR_RETRY_WINDOW;
+    loop {
+        let _ = window.eval(&script);
+        if Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(ERROR_RETRY_INTERVAL);
+    }
 }
 
 fn mark_ready(app: &AppHandle, engine: Engine) {
@@ -284,8 +330,6 @@ fn mark_ready(app: &AppHandle, engine: Engine) {
 
 pub fn run_supervisor(app: AppHandle, window: WebviewWindow) {
     append_desktop_log(&app, "supervisor start");
-    // Give the bundled splash page a moment to paint and register __deskError.
-    std::thread::sleep(Duration::from_millis(300));
     match start_engine(&app) {
         Ok(port) => {
             append_desktop_log(&app, &format!("engine ready on port {port}; navigating"));
@@ -299,6 +343,7 @@ pub fn run_supervisor(app: AppHandle, window: WebviewWindow) {
             append_desktop_log(&app, &format!("engine start failed: {message}"));
             let log_path = ensure_log_dir(&app).join("engine.log");
             show_error(&window, &message, &log_path);
+            append_desktop_log(&app, &format!("error screen delivered (log {})", log_path.display()));
         }
     }
 }
@@ -342,7 +387,7 @@ fn start_engine(app: &AppHandle) -> Result<u16, String> {
     }
 
     let port = find_free_port().ok_or_else(|| "Could not find a free local port.".to_string())?;
-    let token = random_token();
+    let token = random_token()?;
     let log_dir = ensure_log_dir(app);
     let engine_log = log_dir.join("engine.log");
     let log_file = OpenOptions::new()
@@ -438,11 +483,12 @@ fn start_engine(app: &AppHandle) -> Result<u16, String> {
 pub fn shutdown(app: &AppHandle) {
     append_desktop_log(app, "shutdown requested");
     let state = app.state::<EngineState>();
-    if let Ok(mut guard) = state.0.lock() {
-        if let Some(mut engine) = guard.take() {
-            engine.shutdown();
-        }
-    };
+    // Take the engine out and drop the mutex guard before the blocking
+    // shutdown so a slow exit can never hold the lock that mark_ready needs.
+    let engine = state.0.lock().ok().and_then(|mut guard| guard.take());
+    if let Some(mut engine) = engine {
+        engine.shutdown();
+    }
 }
 
 #[cfg(test)]
@@ -480,6 +526,29 @@ mod tests {
     fn find_free_port_returns_a_port() {
         let port = find_free_port().expect("a free port");
         assert!(port > 0);
+    }
+
+    #[test]
+    fn show_error_script_is_valid_js_and_guards_missing_helper() {
+        let script = show_error_script(
+            "Engine failed \"badly\"\nline 2",
+            Path::new("C:\\Users\\me\\logs\\engine.log"),
+        );
+        assert!(script.starts_with("(function(){"));
+        assert!(script.contains("typeof window.__deskError==='function'"));
+        assert!(script.contains("window.__deskError("));
+        // Message and path are JSON-encoded so quotes/newlines/backslashes
+        // can never break out of the JS string or the eval call.
+        assert!(script.contains(r#"Engine failed \"badly\"\nline 2"#));
+        assert!(script.contains(r#"C:\\Users\\me\\logs\\engine.log"#));
+    }
+
+    #[test]
+    fn random_token_is_non_empty_hex() {
+        let token = random_token().expect("token");
+        assert_eq!(token.len(), 32);
+        assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(token, "0".repeat(32));
     }
 
     #[test]

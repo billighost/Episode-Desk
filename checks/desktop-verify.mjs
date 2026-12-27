@@ -16,6 +16,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { buildUnixPickerCommand, createNativeFolderPicker } from "../src/folder-picker.mjs";
+import { verifyReleaseArtifact } from "./desktop-update-verify.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER_ENTRY = path.join(ROOT, "src", "server.mjs");
@@ -526,6 +527,27 @@ test("bundled engine: resources exist and serve UI, ffmpeg, theater PDF.js and c
     await stopChild(child);
     await sandbox.cleanup();
   }
+});
+
+test("updater signature: offline fixture verifies and tamper is rejected", () => {
+  const fixtureDir = path.join(ROOT, "checks", "fixtures", "desktop-update");
+  const manifest = JSON.parse(
+    readFileSync(path.join(fixtureDir, "latest.json"), "utf8"),
+  );
+  const content = readFileSync(path.join(fixtureDir, "update.bin"));
+  const publicKeyB64 = readFileSync(
+    path.join(fixtureDir, "update.bin.pubkey"),
+    "utf8",
+  ).trim();
+  const result = verifyReleaseArtifact({
+    manifest,
+    platform: "windows-x86_64",
+    content,
+    publicKeyB64,
+  });
+  assert.equal(result.good.ok, true);
+  assert.equal(result.badSig.ok, false);
+  assert.equal(result.badContent.ok, false);
 });
 
 let failed = 0;

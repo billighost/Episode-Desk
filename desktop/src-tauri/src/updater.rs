@@ -6,6 +6,26 @@ use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 
+/// How long a manual/automatic update *check* may take before it is reported
+/// as timed out. Without this the plugin's HTTP client has no timeout at all
+/// and a stalled connection wedges the check (and the menu) forever.
+pub const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
+/// Download allowance for a verified update bundle (about 100–150 MB).
+pub const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+
+pub fn check_timeout() -> Duration {
+    CHECK_TIMEOUT
+}
+
+pub fn download_timeout() -> Duration {
+    DOWNLOAD_TIMEOUT
+}
+
+pub fn is_timeout_error(message: &str) -> bool {
+    let m = message.to_ascii_lowercase();
+    m.contains("timed out") || m.contains("timeout")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuAction {
     CheckUpdates,
@@ -62,7 +82,11 @@ pub fn check_and_prompt<R: Runtime>(app: AppHandle<R>, interactive: bool) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         append_log(&handle, "checking for updates");
-        let updater = match handle.updater() {
+        let updater = match handle
+            .updater_builder()
+            .timeout(check_timeout())
+            .build()
+        {
             Ok(updater) => updater,
             Err(err) => {
                 append_log(&handle, &format!("updater unavailable: {err}"));
@@ -110,6 +134,10 @@ pub fn check_and_prompt<R: Runtime>(app: AppHandle<R>, interactive: bool) {
                     return;
                 }
                 append_log(&handle, &format!("downloading update {}", update.version));
+                let mut update = update;
+                // The check updater uses a short timeout; the download of a
+                // ~100–150 MB bundle gets its own, longer allowance.
+                update.timeout = Some(download_timeout());
                 match update
                     .download_and_install(
                         |chunk, total| {
@@ -124,11 +152,17 @@ pub fn check_and_prompt<R: Runtime>(app: AppHandle<R>, interactive: bool) {
                         handle.restart();
                     }
                     Err(err) => {
-                        append_log(&handle, &format!("update install failed: {err}"));
-                        error_dialog(
-                            &handle,
-                            &format!("The update could not be installed:\n{err}"),
-                        );
+                        let text = err.to_string();
+                        append_log(&handle, &format!("update install failed: {text}"));
+                        let message = if is_timeout_error(&text) {
+                            format!(
+                                "The update download timed out after {} seconds. Check your connection and use Check for Updates… to try again.",
+                                download_timeout().as_secs()
+                            )
+                        } else {
+                            format!("The update could not be installed:\n{text}")
+                        };
+                        error_dialog(&handle, &message);
                     }
                 }
             }
@@ -146,12 +180,18 @@ pub fn check_and_prompt<R: Runtime>(app: AppHandle<R>, interactive: bool) {
                 }
             }
             Err(err) => {
-                append_log(&handle, &format!("update check failed: {err}"));
+                let text = err.to_string();
+                append_log(&handle, &format!("update check failed: {text}"));
                 if interactive {
-                    error_dialog(
-                        &handle,
-                        &format!("Could not check for updates:\n{err}"),
-                    );
+                    let message = if is_timeout_error(&text) {
+                        format!(
+                            "Could not check for updates: the request timed out after {} seconds. Check your connection and try again.",
+                            check_timeout().as_secs()
+                        )
+                    } else {
+                        format!("Could not check for updates:\n{text}")
+                    };
+                    error_dialog(&handle, &message);
                 }
             }
         }
@@ -206,5 +246,25 @@ mod tests {
         assert_eq!(menu_action("quit"), MenuAction::Quit);
         assert_eq!(menu_action("other"), MenuAction::Ignore);
         assert_eq!(menu_action(""), MenuAction::Ignore);
+    }
+
+    #[test]
+    fn update_check_has_a_bounded_timeout_and_timeout_errors_are_recognised() {
+        assert!(check_timeout() >= Duration::from_secs(5));
+        assert!(check_timeout() <= Duration::from_secs(60));
+        assert!(download_timeout() > check_timeout());
+        assert!(is_timeout_error("error sending request: operation timed out"));
+        assert!(is_timeout_error("Request Timeout"));
+        assert!(!is_timeout_error("error sending request for url (https://example.invalid)"));
+    }
+
+    #[test]
+    fn startup_delay_helper_completes() {
+        // The sleep helper must return promptly for tiny delays so the updater
+        // check is not starved; keeps the async delay path covered.
+        let start = std::time::Instant::now();
+        tauri::async_runtime::block_on(tokio_sleep(Duration::from_millis(50)));
+        assert!(start.elapsed() >= Duration::from_millis(40));
+        assert!(start.elapsed() < Duration::from_secs(2));
     }
 }
