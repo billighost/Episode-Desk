@@ -1,0 +1,2 @@
+# Updater signature fixture: signed raw bytes must survive checkout exactly.
+checks/fixtures/desktop-update/** -text

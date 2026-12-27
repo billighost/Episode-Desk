@@ -140,6 +140,18 @@ function linuxEngineParentPid(enginePid) {
   }
 }
 
+// The AppImage runtime wrapper forks the real app; its direct children are
+// the app processes. Used when the engine is not our child (attach scenario).
+function linuxChildPids(pid) {
+  if (platform !== "linux") return [];
+  try {
+    const text = readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim();
+    return text ? text.split(/\s+/).map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
 function killPid(pid) {
   if (!pid) return;
   if (platform === "win32") {
@@ -155,15 +167,22 @@ function killPid(pid) {
 }
 
 // Kill the actual application process. On Linux the AppImage runtime wrapper
-// forks the real app, so the engine's parent process is the app to kill.
+// forks the real app: when the engine is our child its parent process is that
+// app; in attach mode the engine belongs to someone else, so kill the app
+// wrapper and its children instead.
 function killScenarioApp(child, healthPid) {
   if (platform === "linux") {
-    const viaPpid = linuxEngineParentPid(healthPid);
-    if (viaPpid && viaPpid !== child.pid) {
+    const viaPpid = healthPid ? linuxEngineParentPid(healthPid) : null;
+    if (viaPpid && viaPpid !== child.pid && viaPpid !== process.pid) {
       console.log(`smoke: killing real app process ${viaPpid} (parent of engine ${healthPid})`);
       killPid(viaPpid);
       return;
     }
+    if (child.exitCode === null && child.pid) {
+      for (const pid of linuxChildPids(child.pid)) killPid(pid);
+      killPid(child.pid);
+    }
+    return;
   }
   if (child.exitCode === null && child.pid) killPid(child.pid);
 }
@@ -308,7 +327,7 @@ async function scenarioAttach() {
     assert.equal(health.pid, sourceHealth.pid, "app should attach to the running server");
     console.log(`smoke[3]: PASS app attached to the source server (pid ${health.pid})`);
 
-    killScenarioApp(app.child, sourceHealth.pid);
+    killScenarioApp(app.child, null);
     await delay(2500);
     const still = await getHealth(port);
     assert.equal(still.pid, sourceHealth.pid, "attached source server must stay alive");
