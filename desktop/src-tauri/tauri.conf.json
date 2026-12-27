@@ -38,6 +38,18 @@
     ],
     "resources": {
       "../resources/": "resources/"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU0ODBDQjBENTg0NDgzNjcKUldSbmcwUllEY3VBVkphSW05Wnk1ejNzYS9qRGs4VHRZekZXUjJBT0FWbC84alc4eThXQjY0NjAK",
+      "endpoints": [
+        "https://github.com/billighost/Episode-Desk/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }
