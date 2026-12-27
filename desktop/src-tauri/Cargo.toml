@@ -1,6 +1,6 @@
 [package]
 name = "episode-desk"
-version = "3.1.0"
+version = "3.1.1"
 description = "Episode Desk desktop app"
 edition = "2021"
 
