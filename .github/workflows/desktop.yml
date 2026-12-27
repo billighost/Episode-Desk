@@ -1,0 +1,194 @@
+name: Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "desktop/**"
+      - "scripts/desktop-*.mjs"
+      - "checks/desktop*.mjs"
+      - "src/**"
+      - "web/**"
+      - "public/**"
+      - "licenses/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/desktop.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "scripts/desktop-*.mjs"
+      - "checks/desktop*.mjs"
+      - "src/**"
+      - "web/**"
+      - "public/**"
+      - "licenses/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/desktop.yml"
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Verify engine + desktop resources
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: node scripts/desktop-prepare.mjs --platform linux --arch x64
+      - run: node checks/desktop-verify.mjs
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            platform: win32
+            arch: x64
+            bundles: nsis,msi
+          - name: linux-x64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux
+            arch: x64
+            bundles: deb,appimage
+          - name: macos-arm64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            platform: darwin
+            arch: arm64
+            bundles: dmg,app
+          - name: macos-x64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            platform: darwin
+            arch: x64
+            bundles: dmg,app
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libgtk-3-dev \
+            libssl-dev \
+            libxdo-dev \
+            file \
+            xvfb \
+            imagemagick
+      - run: npm ci
+      - run: node scripts/desktop-prepare.mjs --platform ${{ matrix.platform }} --arch ${{ matrix.arch }}
+      - run: node checks/desktop-verify.mjs
+      - name: Build and publish with tauri-action
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: desktop
+          tauriScript: npm run tauri
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && format('Episode Desk {0}', github.ref_name) || '' }}
+          releaseBody: |
+            Episode Desk desktop installers for Windows, macOS and Linux.
+
+            **Auto-update:** installed apps check this release's `latest.json` and prompt to update.
+            Windows (NSIS) and Linux AppImage update in place; `.deb` users reinstall.
+            Builds are unsigned — see the README for SmartScreen/Gatekeeper notes.
+
+            **Bundled:** Node.js 24.24.0 runtime and FFmpeg (GPL-3.0-or-later, ffmpeg-static b6.1.1).
+          releaseDraft: false
+          prerelease: false
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
+      - name: Upload non-release artifacts
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: episode-desk-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            desktop/src-tauri/target/**/release/bundle/**/*.exe
+            desktop/src-tauri/target/**/release/bundle/**/*.msi
+            desktop/src-tauri/target/**/release/bundle/**/*.deb
+            desktop/src-tauri/target/**/release/bundle/**/*.AppImage
+            desktop/src-tauri/target/**/release/bundle/**/*.dmg
+            desktop/src-tauri/target/**/release/bundle/**/*.tar.gz
+            desktop/src-tauri/target/**/release/bundle/**/*.sig
+      - name: Smoke launch (Windows)
+        if: matrix.platform == 'win32'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          $dir = Join-Path $env:RUNNER_TEMP "episode-desk-smoke"
+          $p = Start-Process -FilePath $installer.FullName -ArgumentList "/S", "/D=$dir" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "NSIS installer exited $($p.ExitCode)" }
+          node checks/desktop-smoke.mjs --platform win32 --app "$dir\episode-desk.exe"
+      - name: Smoke launch (macOS)
+        if: matrix.platform == 'darwin'
+        run: |
+          APP="desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/Episode Desk.app/Contents/MacOS/episode-desk"
+          node checks/desktop-smoke.mjs --platform darwin --app "$APP"
+      - name: Smoke launch (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          APPIMAGE=$(find desktop/src-tauri/target -path "*release/bundle/appimage/*.AppImage" | head -n 1)
+          xvfb-run -a node checks/desktop-smoke.mjs --platform linux --app "$APPIMAGE" --appimage
+
+  release-assets:
+    name: Verify release assets
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check latest.json is publicly reachable
+        run: |
+          curl -fsSL --retry 5 --retry-delay 5 "https://github.com/${{ github.repository }}/releases/latest/download/latest.json" | tee /tmp/latest.json
+          node -e '
+            const j = require("/tmp/latest.json");
+            const platforms = Object.keys(j.platforms || {});
+            console.log("latest.json version:", j.version, "platforms:", platforms.join(", "));
+            for (const key of ["windows-x86_64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"]) {
+              if (!j.platforms[key] || !j.platforms[key].signature || !j.platforms[key].url) {
+                console.error("missing platform", key);
+                process.exit(1);
+              }
+            }
+          '

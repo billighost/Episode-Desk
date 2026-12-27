@@ -42,6 +42,7 @@ It drives your own signed-in Brave session over the DevTools protocol to queue e
 - [Features at a glance](#-features-at-a-glance)
 - [Design language](#-design-language)
 - [Quick start](#-quick-start)
+- [Desktop app (Tauri)](#-desktop-app-tauri)
 - [Connect Brave](#-connect-brave)
 - [Downloading anime](#-downloading-anime)
 - [Downloading movies & series](#-downloading-movies--series)
@@ -152,6 +153,42 @@ Open **http://127.0.0.1:4317** in the Brave window you want Episode Desk to driv
 | `BRAVE_PATH` / `BRAVE_USER_DATA_DIR` | auto-detected | Browser executable / profile dir containing `DevToolsActivePort` |
 | `FFMPEG_PATH` | `ffmpeg` | ffmpeg binary |
 | `TEST_PORT` / `TEST_OUTPUT` | `4352` / temp | Used by verification scripts |
+
+---
+
+## 🖥 Desktop app (Tauri)
+
+The same desk and engine also ship as a native **Tauri 2 (Rust)** app for **Windows (x64)**, **macOS (arm64 + x64)** and **Linux (x64)**. Download installers from the [latest GitHub Release](https://github.com/billighost/Episode-Desk/releases/latest).
+
+**What is bundled:** the app carries its own **Node.js 24.24.0** runtime, **FFmpeg** (`ffmpeg-static` b6.1.1, GPL-3.0-or-later — see `licenses/FFmpeg.txt`) and the bundled engine/UI/theater assets, so no global Node, npm or FFmpeg install is needed. State is shared with `npm start` (`%LOCALAPPDATA%\episode-desk\queue-v2.json`; `~/.local/share/episode-desk/` on Linux/macOS), so queue, library and preferences carry over.
+
+**What you still need:** a Chromium-based browser (**Brave**, Edge, Chrome or Vivaldi) with remote debugging enabled for downloads, the same as the web version. WebView2 is built into Windows 11; the Linux `.deb` declares WebKitGTK 4.1 and the AppImage expects it on the host.
+
+**How it starts:** the Rust shell opens a Firn splash, then either attaches to an Episode Desk server already running on `127.0.0.1:4317` or starts the bundled engine on the first free port in `4317–4336` (a stable origin keeps theme/search/service-worker state). Closing the window shuts the engine down cleanly. If the app crashes or is force-killed, a parent-PID watchdog stops the engine and releases its store lock within a few seconds.
+
+**Auto-update:** installed apps check `https://github.com/billighost/Episode-Desk/releases/latest/download/latest.json` shortly after startup and via **File → Check for Updates…** (macOS: app menu). A newer version shows a native prompt with release notes; on **Install update** the signed bundle is verified with the embedded minisign public key, installed and the app restarts. Updates are signed with the Tauri updater key (GitHub Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; **keep a backup of the private key** — if it is lost, existing installs reject future updates). Windows NSIS and Linux AppImage update in place; `.deb` users reinstall. Checking works even when no update is due (an "up to date" dialog appears for manual checks).
+
+**Unsigned OS builds:** the installers are not code-signed yet, so the first run shows OS warnings:
+
+- **Windows:** SmartScreen "Windows protected your PC" → **More info → Run anyway**.
+- **macOS:** Gatekeeper blocks the first launch → right-click the app → **Open**, or **System Settings → Privacy & Security → Open Anyway**.
+
+Signing certificates can be added later as GitHub Actions secrets without changing the architecture.
+
+**Develop / build locally**
+
+```sh
+npm ci
+npm run desktop:prepare            # build web UI + engine bundle + stage Node & FFmpeg for this OS
+npm run desktop:build              # desktop:prepare + tauri build (installers under desktop/src-tauri/target/release/bundle)
+npm run desktop:verify             # engine + resources + shutdown/watchdog checks
+node checks/desktop-app-verify.mjs --exe <built episode-desk(.exe)>   # launch app, load UI, force-kill watchdog check (Windows)
+node checks/desktop-smoke.mjs --platform win32 --app <path>          # CI launch smoke
+```
+
+Local release builds with updater artifacts need `TAURI_SIGNING_PRIVATE_KEY` (path or key content) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. macOS builds need Xcode command-line tools; Linux needs the WebKitGTK 4.1 dev packages listed in `.github/workflows/desktop.yml`.
+
+**Releases:** push a `v*` tag (for example `v3.1.1`) to run the [Desktop workflow](.github/workflows/desktop.yml): it verifies the engine, builds Windows (`nsis`, `msi`), Linux (`deb`, `appimage`), macOS arm64 and x64 (`dmg`, `app`), smoke-launches each build, and publishes the installers, updater bundles, `.sig` files and merged `latest.json` to a public GitHub Release. `workflow_dispatch` runs the same build and uploads artifacts without publishing a release.
 
 ---
 
@@ -351,6 +388,7 @@ A lot of care went into making v3 feel instant on both sides:
 npm run typecheck     # tsc --noEmit
 npm run build         # rebuild public/desk.js + desk.css + index.html
 npm run test:e2e      # 13 browser/API end-to-end suites
+npm run desktop:verify        # desktop engine hooks, picker helpers, bundled engine
 node checks/save-dialog.mjs   # optional Windows native Save-As dialog check
 ```
 
@@ -380,6 +418,7 @@ Episode Desk is a personal project; no top-level licence file is included yet, s
 
 - **Fonts:** DM Sans, Fraunces and IBM Plex Mono are licensed under the **SIL Open Font License 1.1** (`licenses/`).
 - **Icons:** [Lucide](https://lucide.dev/) (ISC); PDF rendering via [pdfjs-dist](https://mozilla.github.io/pdf.js/) (Apache-2.0); React & React DOM (MIT); `qrcode-generator` (MIT).
+- **Desktop app:** bundles the **Node.js 24.24.0** runtime (MIT, `licenses/Node.txt`) and an unmodified **FFmpeg** executable from [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) release `b6.1.1` licensed under **GPL-3.0-or-later** (`licenses/FFmpeg.txt`, source link included); `playwright-core` (Apache-2.0) and `pdfjs-dist` (Apache-2.0) notices are bundled too.
 - **Artwork:** the harbor illustration and Firn Archive marks were generated for Episode Desk. PWA icons are reproducible via `node scripts/generate-icons.mjs`.
 - Full third-party notices live in [`licenses/`](licenses/).
 
