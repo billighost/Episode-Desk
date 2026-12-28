@@ -15,6 +15,7 @@ import {
 import type { ProviderId, SearchScope } from "../../types/movies";
 import type { TheaterInfo } from "../../types/queue";
 import { FirnLogo } from "../brand/FirnLogo";
+import { DesktopMenu } from "./DesktopMenu";
 import { useTablistKeys } from "../../hooks/useModalDrawer";
 import {
   clearRecentSearches,
@@ -823,6 +824,7 @@ const NavbarInner: React.FC<NavbarProps> = ({
         />
 
         <div className="nav-actions">
+          <DesktopMenu />
           {onToggleTheater && (
             <TheaterControl
               theater={theater}

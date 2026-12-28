@@ -7,12 +7,14 @@
 //                spawns its engine on the next free port (4318).
 //   3. attach  : run a source server on 4317, assert the app attaches to it
 //                (same health pid) and leaves it alive after the app exits.
-// Scenario 1 always runs; 2 and 3 run too unless --only 1 is given (they need
-// the port to be free before starting).
+//   4. attach+ : run a source server on 4318 with 4317 free, assert the app
+//                finds it via the attach-port scan and leaves it running.
+// Scenario 1 always runs; 2, 3 and 4 run too unless --only 1 is given (they
+// need the ports to be free before starting).
 //
 // Usage:
 //   node checks/desktop-smoke.mjs --platform <win32|linux|darwin> --app <path>
-//     [--appimage] [--port 4317] [--launch-timeout 45000] [--only 1|2|3]
+//     [--appimage] [--port 4317] [--launch-timeout 45000] [--only 1|2|3|4]
 //
 // Linux is expected to run under `xvfb-run -a` so WebKitGTK has a display.
 
@@ -94,6 +96,8 @@ function makeEnv(stateDir) {
   const env = {
     ...process.env,
     EPISODE_DESK_STATE_DIR: stateDir,
+    // Keep persisted window geometry out of the real user profile.
+    EPISODE_DESK_WINDOW_STATE: path.join(stateDir, "window-state.json"),
     APPIMAGE_EXTRACT_AND_RUN: "1",
     WEBKIT_DISABLE_COMPOSITING_MODE: "1",
     WEBKIT_DISABLE_DMABUF_RENDERER: "1",
@@ -168,8 +172,11 @@ function killPid(pid) {
 
 // Kill the actual application process. On Linux the AppImage runtime wrapper
 // forks the real app: when the engine is our child its parent process is that
-// app; in attach mode the engine belongs to someone else, so kill the app
-// wrapper and its children instead.
+// app, so kill just that PID (the engine then stops via its parent watchdog and
+// releases the store lock). In attach mode there is no engine child to trace,
+// so kill the app's own process group instead — the app was spawned detached,
+// so the group holds the wrapper + real app and never the source server or the
+// smoke runner.
 function killScenarioApp(child, healthPid) {
   if (platform === "linux") {
     const viaPpid = healthPid ? linuxEngineParentPid(healthPid) : null;
@@ -179,6 +186,11 @@ function killScenarioApp(child, healthPid) {
       return;
     }
     if (child.exitCode === null && child.pid) {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        /* group already gone */
+      }
       for (const pid of linuxChildPids(child.pid)) killPid(pid);
       killPid(child.pid);
     }
@@ -341,14 +353,81 @@ async function scenarioAttach() {
   }
 }
 
+// --- Scenario 4: attach to a running source server on a fallback port ------
+async function scenarioAttachFallback() {
+  const srcState = await mkdtemp(path.join(os.tmpdir(), "episode-desk-smoke-src-"));
+  const appState = await mkdtemp(path.join(os.tmpdir(), "episode-desk-smoke-app-"));
+  const src = spawn(process.execPath, [path.join(ROOT, "src", "server.mjs")], {
+    cwd: ROOT,
+    env: { ...process.env, EPISODE_DESK_STATE_DIR: srcState, PORT: String(fallbackPort) },
+    stdio: ["ignore", "ignore", "ignore"],
+    windowsHide: true,
+  });
+  let app = null;
+  try {
+    const sourceHealth = await waitFor(
+      async () => {
+        const h = await getHealth(fallbackPort);
+        return h && h.app === "episode-desk" ? h : null;
+      },
+      15000,
+      300,
+      "fallback source server health",
+    );
+    console.log(
+      `smoke[4]: source server healthy on ${fallbackPort} (pid ${sourceHealth.pid}); ${port} left free`,
+    );
+    app = launchApp(appState);
+    await waitFor(
+      async () => {
+        if (app.child.exitCode !== null) {
+          throw new Error(`app exited early: ${app.stderr().slice(-400)}`);
+        }
+        return true;
+      },
+      1000,
+      100,
+      "app launch",
+    );
+    await delay(6000);
+    const health = await getHealth(fallbackPort);
+    assert.equal(
+      health.pid,
+      sourceHealth.pid,
+      "app should attach to the Episode Desk server on the fallback port",
+    );
+    assert.equal(await portIsFree(port), true, "the app must not start a second engine on 4317");
+    console.log(`smoke[4]: PASS app attached to the fallback-port server (pid ${health.pid})`);
+
+    killScenarioApp(app.child, null);
+    await delay(2500);
+    const still = await getHealth(fallbackPort);
+    assert.equal(still.pid, sourceHealth.pid, "attached fallback server must stay alive");
+    console.log("smoke[4]: PASS fallback-port source server left running after the app exited");
+  } finally {
+    if (app) killScenarioApp(app.child, null);
+    if (src.exitCode === null) killPid(src.pid);
+    await delay(500);
+    await rm(srcState, { recursive: true, force: true }).catch(() => {});
+    await rm(appState, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 let failed = false;
 try {
   if (!only || only === "1") {
     await scenarioNormal();
   }
-  if (!only && (await portIsFree(port))) {
-    await scenarioFallback();
-    if (await portIsFree(port)) await scenarioAttach();
+  if (!only) {
+    if (await portIsFree(port)) {
+      await scenarioFallback();
+      if (await portIsFree(port)) await scenarioAttach();
+    }
+    if ((await portIsFree(port)) && (await portIsFree(fallbackPort))) {
+      await scenarioAttachFallback();
+    }
+  } else if (only === "4") {
+    await scenarioAttachFallback();
   }
 } catch (err) {
   failed = true;

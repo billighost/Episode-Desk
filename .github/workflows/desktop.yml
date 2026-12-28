@@ -132,7 +132,7 @@ jobs:
             Episode Desk desktop installers for Windows, macOS and Linux.
 
             **Auto-update:** installed apps check this release's `latest.json` and prompt to update.
-            Windows (NSIS) and Linux AppImage update in place; `.deb` users reinstall.
+            Windows (NSIS), macOS and Linux AppImage update in place; `.deb` users reinstall.
             Builds are unsigned — see the README for SmartScreen/Gatekeeper notes.
 
             **Bundled:** Node.js 24.24.0 runtime and FFmpeg (GPL-3.0-or-later, ffmpeg-static b6.1.1).

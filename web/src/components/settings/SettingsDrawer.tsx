@@ -23,6 +23,7 @@ import type {
   TheaterInfo,
 } from "../../types/queue";
 import { formatBytes } from "../../utils/episodes";
+import { syncDesktopTheme } from "../../utils/desktop";
 import { FirnSelect, type FirnOption } from "../ui/FirnDropdown";
 import { useModalDrawer, useTablistKeys } from "../../hooks/useModalDrawer";
 import {
@@ -1193,4 +1194,6 @@ export function applyTheme(next: "firn" | "nocturne") {
   } catch {
     /* a blocked storage quota only costs the memory of the choice */
   }
+  // The desktop window's native title bar follows the app theme too.
+  syncDesktopTheme(next);
 }

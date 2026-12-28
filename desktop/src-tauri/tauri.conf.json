@@ -16,14 +16,12 @@
         "title": "Episode Desk",
         "width": 1280,
         "height": 820,
-        "minWidth": 960,
-        "minHeight": 640,
         "center": true,
         "resizable": true
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:"
     }
   },
   "bundle": {

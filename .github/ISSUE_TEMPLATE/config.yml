@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability (private)
+    url: https://github.com/billighost/Episode-Desk/security/advisories/new
+    about: Please report security issues privately, never as public issues. See SECURITY.md.
+  - name: Troubleshooting & support
+    url: https://github.com/billighost/Episode-Desk/blob/main/SUPPORT.md
+    about: Check the troubleshooting guide and support docs before opening an issue.
+  - name: Download the latest release
+    url: https://github.com/billighost/Episode-Desk/releases/latest
+    about: Installers for Windows, macOS and Linux.

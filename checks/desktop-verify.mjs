@@ -1,8 +1,10 @@
 // Episode Desk desktop verification.
 //
-// Task 1 (source engine): resource env overrides, /api/health, token-guarded
-// /api/shutdown, parent watchdog, and unchanged `npm start` behaviour.
-// Later tasks extend this file with bundled-engine and helper checks.
+// Covers the source engine desktop hooks (health, token-guarded shutdown,
+// bounded exit, parent watchdog), the native folder picker (Windows helper
+// protocol + macOS/Linux dialog commands and child cleanup), the bundled engine
+// resources (UI, FFmpeg, theater/PDF.js, clean shutdown), the offline updater
+// signature fixture, and the desktop security/responsive config.
 //
 // Run: node checks/desktop-verify.mjs
 
@@ -16,6 +18,11 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { buildUnixPickerCommand, createNativeFolderPicker } from "../src/folder-picker.mjs";
+import {
+  SHUTDOWN_HARD_BUDGET_MS,
+  SHUTDOWN_QUEUE_TIMEOUT_MS,
+  settleWithin,
+} from "../src/server.mjs";
 import { verifyReleaseArtifact } from "./desktop-update-verify.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -410,6 +417,89 @@ test("folder picker: unix pick handles success, cancel, kdialog fallback and mis
   picker = make("freebsd", async () => ({ code: 0, stdout: "", stderr: "", error: null }));
   await assert.rejects(picker.pick({}), /only available on Windows/);
   await picker.dispose();
+});
+
+test("folder picker: closing while a unix dialog is open kills the dialog child", async () => {
+  let killed = 0;
+  let finishDialog = null;
+  const fakeChild = {
+    once() {},
+    kill() {
+      killed += 1;
+      finishDialog?.();
+    },
+  };
+  let tracker = null;
+  const picker = createNativeFolderPicker({
+    platform: "linux",
+    dialogRunner: (command, args, options) => {
+      tracker = options?.onChild ?? null;
+      options?.onChild?.(fakeChild);
+      return new Promise((resolve) => {
+        finishDialog = () => resolve({ code: null, stdout: "", stderr: "", error: null });
+      });
+    },
+  });
+  const pending = picker.pick({ description: "Add folder" });
+  await delay(10);
+  assert.ok(tracker, "unix dialog runner should receive an onChild tracker");
+  await picker.dispose();
+  assert.ok(killed >= 1, "dispose() must kill the open osascript/zenity/kdialog child");
+  await assert.rejects(pending, /closed/i);
+});
+
+test("shutdown helpers bound slow work inside the desktop shell's 3 s exit budget", async () => {
+  assert.ok(SHUTDOWN_QUEUE_TIMEOUT_MS > 0 && SHUTDOWN_QUEUE_TIMEOUT_MS <= 2000);
+  assert.ok(
+    SHUTDOWN_HARD_BUDGET_MS >= SHUTDOWN_QUEUE_TIMEOUT_MS &&
+      SHUTDOWN_HARD_BUDGET_MS <= 3000,
+  );
+  const started = Date.now();
+  await settleWithin(new Promise(() => {}), 60);
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed >= 40 && elapsed < 1000, `stuck promise should settle near timeout (${elapsed}ms)`);
+  await settleWithin(Promise.resolve("ok"), 5000);
+  await settleWithin(Promise.reject(new Error("boom")), 5000);
+});
+
+test("desktop config: strict splash CSP, unconstrained small windows, loopback IPC", () => {
+  const conf = JSON.parse(
+    readFileSync(path.join(ROOT, "desktop", "src-tauri", "tauri.conf.json"), "utf8"),
+  );
+  const csp = conf.app?.security?.csp;
+  assert.equal(typeof csp, "string", "splash CSP must not be null");
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /script-src 'unsafe-inline'/);
+  assert.match(csp, /style-src 'unsafe-inline'/);
+  const mainWindow = conf.app?.windows?.[0];
+  assert.equal(mainWindow.resizable, true);
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(mainWindow, "minWidth"),
+    false,
+    "no configured minimum width — the window may shrink very small",
+  );
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(mainWindow, "minHeight"),
+    false,
+    "no configured minimum height — the window may shrink very small",
+  );
+  const capability = JSON.parse(
+    readFileSync(
+      path.join(ROOT, "desktop", "src-tauri", "capabilities", "default.json"),
+      "utf8",
+    ),
+  );
+  assert.ok(capability.permissions.includes("core:default"));
+  assert.ok(
+    capability.permissions.includes("allow-desktop-action") &&
+      capability.permissions.includes("allow-desktop-set-theme"),
+    "app commands invoked by the themed in-app menu must be allowed in the capability",
+  );
+  assert.ok(
+    Array.isArray(capability.remote?.urls) &&
+      capability.remote.urls.includes("http://127.0.0.1:*"),
+    "the local engine origin must be allowed to invoke the desktop menu/theme commands",
+  );
 });
 
 const RESOURCES = path.join(ROOT, "desktop", "resources");

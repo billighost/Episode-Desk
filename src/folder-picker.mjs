@@ -56,7 +56,7 @@ export function buildUnixPickerCommand(
   return null;
 }
 
-function runDialogCommand(command, args, { timeoutMs = 120000 } = {}) {
+function runDialogCommand(command, args, { timeoutMs = 120000, onChild } = {}) {
   return new Promise((resolve) => {
     let child;
     let settled = false;
@@ -77,6 +77,11 @@ function runDialogCommand(command, args, { timeoutMs = 120000 } = {}) {
     } catch (err) {
       resolve({ code: null, stdout: "", stderr: "", error: err });
       return;
+    }
+    try {
+      onChild?.(child);
+    } catch {
+      /* tracking is best effort */
     }
     timer = setTimeout(() => {
       try {
@@ -245,6 +250,10 @@ export function createNativeFolderPicker(options = {}) {
   let disposed = false;
   let disposePromise = null;
   const fallbackChildren = new Set();
+  // Native folder dialogs spawned by osascript/zenity/kdialog on macOS/Linux.
+  // Tracked so closing the app while a dialog is open dismisses it instead of
+  // orphaning the process.
+  const unixChildren = new Set();
   let fallbackActive = 0;
 
   async function defaultFallbackRunner(pickOptions = {}) {
@@ -329,6 +338,17 @@ export function createNativeFolderPicker(options = {}) {
     } catch {
       /* already gone */
     }
+  }
+
+  function trackUnixChild(child) {
+    if (!child || typeof child.kill !== "function") return;
+    unixChildren.add(child);
+    const forget = () => unixChildren.delete(child);
+    if (typeof child.once === "function") {
+      child.once("close", forget);
+      child.once("error", forget);
+    }
+    if (disposed) killProc(child);
   }
 
   function resolvePending(session, outcome) {
@@ -539,8 +559,11 @@ export function createNativeFolderPicker(options = {}) {
       initialPath: pickOptions.initialPath ?? "",
     });
     if (!spec) throw new Error(PICKER_UNAVAILABLE_MESSAGE);
+    const runDialog = (command, args) =>
+      dialogRunner(command, args, { onChild: trackUnixChild });
     if (platform === "darwin") {
-      const res = await dialogRunner(spec.command, spec.args);
+      const res = await runDialog(spec.command, spec.args);
+      if (disposed) throw new Error("The folder picker was closed.");
       if (res.error) {
         if (res.error.code === "ENOENT") {
           throw new Error("The folder picker requires osascript on macOS.");
@@ -561,7 +584,8 @@ export function createNativeFolderPicker(options = {}) {
         : selected;
     }
     // Linux: prefer zenity, fall back to kdialog only when zenity is absent.
-    const zenity = await dialogRunner(spec.command, spec.args);
+    const zenity = await runDialog(spec.command, spec.args);
+    if (disposed) throw new Error("The folder picker was closed.");
     if (!zenity.error) {
       if (zenity.code === 0) return zenity.stdout.trim() || null;
       if (zenity.code === 1) return null;
@@ -570,12 +594,13 @@ export function createNativeFolderPicker(options = {}) {
     if (zenity.error.code !== "ENOENT") {
       throw new Error(zenity.error.message || "The folder picker failed.");
     }
-    const kdialog = await dialogRunner("kdialog", [
+    const kdialog = await runDialog("kdialog", [
       "--getexistingdirectory",
       String(pickOptions.initialPath || os.homedir()),
       "--title",
       String(pickOptions.description || "Choose a folder"),
     ]);
+    if (disposed) throw new Error("The folder picker was closed.");
     if (kdialog.error) {
       if (kdialog.error.code === "ENOENT") {
         throw new Error(UNIX_PICKER_UNAVAILABLE_MESSAGE);
@@ -638,6 +663,8 @@ export function createNativeFolderPicker(options = {}) {
     readyPromise = null;
     isWarmFlag = false;
     for (const child of fallbackChildren) killProc(child);
+    for (const child of unixChildren) killProc(child);
+    unixChildren.clear();
     disposePromise = (async () => {
       if (fallbackActive > 0) {
         let poll = null;

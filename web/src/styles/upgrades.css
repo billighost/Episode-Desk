@@ -1928,3 +1928,154 @@ input[type="search"]::-ms-reveal {
   }
   .theater-pop-live { animation: none; }
 }
+
+/* ============================================================================
+   DESKTOP SHELL — THEMED FILE MENU
+   The native Windows/Linux menu bar is OS-drawn and ignores Firn/Nocturne, so
+   the desktop app renders these actions in the navbar instead. Every token
+   here is a theme variable, so the menu follows Firn and Nocturne automatically.
+   ============================================================================ */
+.desktop-menu-root {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.desktop-menu-trigger {
+  height: 38px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 580;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.desktop-menu-trigger:hover,
+.desktop-menu-trigger.open {
+  background: var(--bg-crust);
+  border-color: var(--rule);
+  color: var(--ink-1);
+  box-shadow: var(--shadow-crust);
+}
+
+.desktop-menu-trigger.open .desktop-menu-chevron {
+  transform: rotate(180deg);
+}
+
+.desktop-menu-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform 0.2s ease;
+}
+
+.desktop-menu-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 85;
+  min-width: 232px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--rule);
+  background: var(--bg-crust);
+  color: var(--ink-1);
+  box-shadow: var(--shadow-drift), 0 18px 38px -24px rgba(0, 0, 0, 0.45);
+  animation: desktopMenuIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.desktop-menu-item {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-1);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 520;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.desktop-menu-item svg {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.desktop-menu-item:hover,
+.desktop-menu-item:focus-visible {
+  background: var(--bg-hollow);
+  color: var(--ink-1);
+  outline: none;
+}
+
+.desktop-menu-item.danger {
+  color: var(--error-ink);
+}
+
+.desktop-menu-item.danger svg {
+  color: var(--error-ink);
+}
+
+.desktop-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--rule);
+}
+
+@keyframes desktopMenuIn {
+  from { opacity: 0; transform: translateY(-5px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-menu-pop { animation: none; }
+}
+
+/* Very small windows: the OS may shrink the desktop window to a sliver, so
+   drop secondary labels before anything can overflow. */
+@media (max-width: 420px) {
+  .desktop-menu-trigger { padding: 0 7px; gap: 3px; }
+  /* Too narrow for a right-aligned popover: span the window instead of
+     clipping off the left edge. */
+  .desktop-menu-pop {
+    position: fixed;
+    top: 58px;
+    left: 8px;
+    right: 8px;
+    min-width: 0;
+    max-height: calc(100vh - 66px);
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 360px) {
+  .queue-trigger-btn { padding: 0 8px; gap: 4px; }
+  .queue-btn-label { display: none; }
+  .settings-icon-btn,
+  .theater-nav-btn,
+  .desktop-menu-trigger { height: 34px; }
+  .settings-icon-btn { width: 34px; }
+  .theater-pop { max-width: calc(100vw - 16px); }
+}
+
+@media (max-width: 300px) {
+  .desktop-menu-label { display: none; }
+}

@@ -1,0 +1,52 @@
+name: Feature request
+description: Suggest an improvement or a new capability for Episode Desk.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Describe the problem first so we can talk about the best way to solve it. Small, focused requests are easiest to act on.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: What are you trying to do, and what is awkward or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How would you like it to work? Mention where it applies (web app, desktop, theater, CLI, docs).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches, workarounds, or how other tools handle it.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Desk UI / themes
+        - Downloads / queue / providers
+        - Library & settings
+        - Firn Theater
+        - Desktop app (window, menu, updates, installers)
+        - CLI
+        - Documentation / developer experience
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked the README and existing issues for something similar.
+          required: true
+        - label: This request is about Episode Desk itself (not a third-party site's content or availability).
+          required: true

@@ -22,6 +22,34 @@ import { downloadDir, prepareAnimeDownload, runDownload } from "./runner.mjs";
 const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 
+// The desktop shell force-kills the engine 3 s after requesting shutdown, so
+// the queue gets a bounded slice of that budget before stop() moves on.
+export const SHUTDOWN_QUEUE_TIMEOUT_MS = 2000;
+// Hard wall for the whole exit path: whatever is still hanging after this is
+// abandoned so process.exit(0) always lands inside the shell's 3 s window.
+export const SHUTDOWN_HARD_BUDGET_MS = 2500;
+
+/**
+ * Resolve when `promise` settles or when `timeoutMs` elapses, whichever comes
+ * first. A stuck shutdown step must never block process exit (or the desktop
+ * shell's 3 s grace period).
+ */
+export function settleWithin(promise, timeoutMs) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    // Not unref()'d: the promise must still settle if nothing else keeps the
+    // event loop alive (e.g. after the HTTP server has closed).
+    const timer = setTimeout(finish, Math.max(0, timeoutMs));
+    Promise.resolve(promise).then(finish, finish);
+  });
+}
+
 const publicDir =
   process.env.EPISODE_DESK_PUBLIC_DIR ||
   fileURLToPath(new URL("../public/", import.meta.url));
@@ -645,7 +673,10 @@ export function createDeskServer({
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader(
         "Content-Security-Policy",
-        "default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; font-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+        // `ipc:` / http://ipc.localhost let the desktop webview use Tauri's
+        // custom-protocol IPC instead of logging a CSP violation and falling
+        // back to postMessage; plain browsers never contact them.
+        "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; font-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
       );
 
       if (req.method === "GET" && url.pathname === "/api/health") {
@@ -675,7 +706,12 @@ export function createDeskServer({
         }
         res.once("finish", () => {
           setImmediate(() => {
-            Promise.resolve(stop()).finally(() => process.exit(0));
+            const hardStop = new Promise((resolve) =>
+              setTimeout(resolve, SHUTDOWN_HARD_BUDGET_MS),
+            );
+            Promise.race([Promise.resolve(stop()).catch(() => {}), hardStop]).finally(
+              () => process.exit(0),
+            );
           });
         });
         return json(200, { ok: true });
@@ -1443,11 +1479,13 @@ export function createDeskServer({
       server.close(resolve);
       server.closeAllConnections?.();
     });
-    await queue.stop();
-    await catalog.close();
-    await moviesCatalog.close();
-    await braveSession.disconnect();
-    await closed;
+    // An in-flight download may take a while to observe its abort; never let
+    // that stall the desktop shell's 3 s exit budget.
+    await settleWithin(queue.stop(), SHUTDOWN_QUEUE_TIMEOUT_MS);
+    await settleWithin(catalog.close(), 1000);
+    await settleWithin(moviesCatalog.close(), 1000);
+    await settleWithin(braveSession.disconnect(), 1000);
+    await settleWithin(closed, 1000);
   }
 
   return { server, stop };
@@ -1476,7 +1514,12 @@ if (
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    Promise.resolve(stop()).finally(() => process.exit(0));
+    const hardStop = new Promise((resolve) =>
+      setTimeout(resolve, SHUTDOWN_HARD_BUDGET_MS),
+    );
+    Promise.race([Promise.resolve(stop()).catch(() => {}), hardStop]).finally(
+      () => process.exit(0),
+    );
   };
   const parentPid = Number(process.env.EPISODE_DESK_PARENT_PID || 0);
   if (Number.isInteger(parentPid) && parentPid > 0) {

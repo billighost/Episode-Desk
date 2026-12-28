@@ -100,6 +100,8 @@ const stateUrl = `http://127.0.0.1:${port}/api/state`;
 const env = {
   ...process.env,
   EPISODE_DESK_STATE_DIR: stateDir,
+  // Keep persisted window geometry out of the real user profile.
+  EPISODE_DESK_WINDOW_STATE: path.join(stateDir, "window-state.json"),
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${debugPort}`,
 };
 const child = spawn(exe, [], {
@@ -176,6 +178,37 @@ try {
   assert.match(view.text, /Latest Releases/);
   assert.doesNotMatch(view.text, /can.t reach its local server/i);
   console.log(`PASS WebView loaded ${view.url} and rendered the desk UI`);
+
+  // Themed in-app File menu + desktop IPC (allowed from the loopback origin).
+  const desktopUi = await page.evaluate(async () => {
+    const trigger = document.querySelector(".desktop-menu-trigger");
+    const visible = Boolean(trigger && getComputedStyle(trigger).display !== "none");
+    const invokeType = typeof window.__TAURI_INTERNALS__?.invoke;
+    let themeOk = false;
+    try {
+      await window.__TAURI_INTERNALS__.invoke("desktop_set_theme", { theme: "firn" });
+      themeOk = true;
+    } catch {
+      themeOk = false;
+    }
+    return { visible, label: trigger?.textContent?.trim() ?? "", invokeType, themeOk };
+  });
+  assert.equal(desktopUi.invokeType, "function", "desktop IPC bridge should be injected");
+  assert.ok(desktopUi.visible, "themed in-app File menu should be visible in the desktop app");
+  assert.match(desktopUi.label, /File/);
+  assert.equal(desktopUi.themeOk, true, "desktop_set_theme command should be allowed");
+  await page.click(".desktop-menu-trigger");
+  await page.waitForSelector(".desktop-menu-pop", { timeout: 3000 });
+  const menuItems = await page.$$eval(".desktop-menu-item", (els) =>
+    els.map((el) => el.textContent?.trim() ?? ""),
+  );
+  assert.deepEqual(menuItems, [
+    "Check for Updates…",
+    "About Episode Desk",
+    "Quit Episode Desk",
+  ]);
+  await page.keyboard.press("Escape");
+  console.log("PASS themed desktop File menu renders and IPC commands are allowed");
 
   await killAppOnly(child.pid);
   const engineStopped = await waitFor(

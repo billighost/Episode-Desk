@@ -200,25 +200,32 @@ pub fn check_and_prompt<R: Runtime>(app: AppHandle<R>, interactive: bool) {
 
 pub fn check_after_startup_delay(app: AppHandle, delay: Duration) {
     tauri::async_runtime::spawn(async move {
-        tokio_sleep(delay).await;
+        async_delay(delay).await;
         check_and_prompt(app, false);
     });
 }
 
-async fn tokio_sleep(duration: Duration) {
-    let deadline = std::time::Instant::now() + duration;
-    loop {
-        let now = std::time::Instant::now();
-        if now >= deadline {
-            break;
-        }
-        let remaining = deadline - now;
-        std::thread::sleep(remaining.min(Duration::from_millis(250)));
+/// Wait without parking an async worker thread (previous implementation
+/// thread-slept in a loop on a Tokio worker for the whole delay).
+async fn async_delay(duration: Duration) {
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(duration)).await;
+}
+
+pub fn action_from_command(action: &str) -> MenuAction {
+    match action {
+        "check-updates" | "check_updates" => MenuAction::CheckUpdates,
+        "about" => MenuAction::About,
+        "quit" => MenuAction::Quit,
+        _ => MenuAction::Ignore,
     }
 }
 
 pub fn handle_menu_event(id: &str, app: &AppHandle) {
-    match menu_action(id) {
+    run_action(menu_action(id), app);
+}
+
+pub fn run_action(action: MenuAction, app: &AppHandle) {
+    match action {
         MenuAction::CheckUpdates => check_and_prompt(app.clone(), true),
         MenuAction::About => {
             info_dialog(
@@ -263,8 +270,17 @@ mod tests {
         // The sleep helper must return promptly for tiny delays so the updater
         // check is not starved; keeps the async delay path covered.
         let start = std::time::Instant::now();
-        tauri::async_runtime::block_on(tokio_sleep(Duration::from_millis(50)));
+        tauri::async_runtime::block_on(async_delay(Duration::from_millis(50)));
         assert!(start.elapsed() >= Duration::from_millis(40));
         assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn desktop_menu_commands_map_to_actions() {
+        assert_eq!(action_from_command("check-updates"), MenuAction::CheckUpdates);
+        assert_eq!(action_from_command("check_updates"), MenuAction::CheckUpdates);
+        assert_eq!(action_from_command("about"), MenuAction::About);
+        assert_eq!(action_from_command("quit"), MenuAction::Quit);
+        assert_eq!(action_from_command("anything-else"), MenuAction::Ignore);
     }
 }

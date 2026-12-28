@@ -89,6 +89,25 @@ pub fn parse_http_response(raw: &str) -> std::io::Result<String> {
     }
 }
 
+/// A health probe must fail fast when a port is silently dropping packets, but
+/// the first response from a loaded machine can legitimately take longer than
+/// the TCP connect handshake. Keep the two budgets separate.
+const CONNECT_TIMEOUT: Duration = Duration::from_millis(250);
+const READ_TIMEOUT: Duration = Duration::from_millis(800);
+const WRITE_TIMEOUT: Duration = Duration::from_millis(800);
+
+pub fn connect_timeout() -> Duration {
+    CONNECT_TIMEOUT
+}
+
+pub fn read_timeout() -> Duration {
+    READ_TIMEOUT
+}
+
+/// Local ports an existing Episode Desk server may be listening on (the
+/// default plus the same fallback range `find_free_port` hands out).
+pub const ATTACH_PORTS: std::ops::RangeInclusive<u16> = 4317..=4336;
+
 // Keep the wire extraction in one place so callers only see the full body.
 fn http_request_raw(
     port: u16,
@@ -100,9 +119,9 @@ fn http_request_raw(
     let addr: SocketAddr = format!("127.0.0.1:{port}")
         .parse()
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(300))?;
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(300)));
-    let _ = stream.set_write_timeout(Some(Duration::from_millis(300)));
+    let mut stream = TcpStream::connect_timeout(&addr, connect_timeout())?;
+    let _ = stream.set_read_timeout(Some(read_timeout()));
+    let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
     let mut req = format!(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {}\r\n",
         body.len()
@@ -144,6 +163,22 @@ fn http_status_ok(
 pub fn probe_health(port: u16) -> Option<HealthInfo> {
     let body = http_request(port, "GET", "/api/health", &[], "").ok()?;
     parse_health(&body)
+}
+
+/// Return the first port in `ports` that hosts an Episode Desk server.
+/// Probing the whole fallback range lets the app attach to a server started on
+/// 4318+ (for example `PORT=4318 npm start`) instead of launching a second
+/// engine that would collide on the shared store lock.
+pub fn find_attachable<I>(ports: I) -> Option<(u16, HealthInfo)>
+where
+    I: IntoIterator<Item = u16>,
+{
+    for port in ports {
+        if let Some(info) = probe_health(port) {
+            return Some((port, info));
+        }
+    }
+    None
 }
 
 pub fn find_free_port() -> Option<u16> {
@@ -289,8 +324,8 @@ fn navigate(window: &WebviewWindow, port: u16) -> Result<(), String> {
         .map_err(|e| format!("Could not open Episode Desk UI: {e}"))
 }
 
-// Tauri's content-security-policy for the bundled splash allows only 'self'
-// and inline scripts; the helper stays inside the page's own script tag.
+// Tauri's content-security-policy for the bundled splash allows only inline
+// styles and inline scripts; the helper stays inside the page's own script tag.
 fn show_error_script(message: &str, log_path: &Path) -> String {
     let msg = serde_json::to_string(message)
         .unwrap_or_else(|_| "\"Episode Desk could not start.\"".to_string());
@@ -349,20 +384,26 @@ pub fn run_supervisor(app: AppHandle, window: WebviewWindow) {
 }
 
 fn start_engine(app: &AppHandle) -> Result<u16, String> {
-    // Attach to an existing Episode Desk server on the default port instead of
-    // failing on the shared store lock.
-    if probe_health(4317).is_some() {
-        append_desktop_log(app, "attaching to existing Episode Desk on 4317");
+    // Attach to an existing Episode Desk server (4317, or any fallback port in
+    // the range the app itself uses) instead of failing on the shared lock.
+    if let Some((port, info)) = find_attachable(ATTACH_PORTS) {
+        append_desktop_log(
+            app,
+            &format!(
+                "attaching to existing Episode Desk on {port} (pid {}, version {})",
+                info.pid, info.version
+            ),
+        );
         mark_ready(
             app,
             Engine {
                 child: None,
-                port: 4317,
+                port,
                 attached: true,
                 token: None,
             },
         );
-        return Ok(4317);
+        return Ok(port);
     }
 
     let resources = resources_dir(app)?;
@@ -520,6 +561,52 @@ mod tests {
     #[test]
     fn probe_health_returns_none_for_closed_port() {
         assert!(probe_health(1).is_none());
+    }
+
+    fn spawn_fake_http(body: &'static str) -> (u16, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind fake server");
+        let port = listener.local_addr().expect("fake addr").port();
+        let handle = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 512];
+                let _ = stream.read(&mut buf);
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        (port, handle)
+    }
+
+    #[test]
+    fn health_http_probe_uses_separate_bounded_connect_and_read_timeouts() {
+        assert!(connect_timeout() <= Duration::from_millis(300));
+        assert!(read_timeout() > connect_timeout());
+        assert!(read_timeout() <= Duration::from_secs(2));
+    }
+
+    #[test]
+    fn attach_scan_skips_dead_ports_and_finds_an_episode_desk_server() {
+        let body = r#"{"ok":true,"app":"episode-desk","version":"3.1.1","pid":42,"port":4320}"#;
+        let (port, handle) = spawn_fake_http(body);
+        let (found_port, info) =
+            find_attachable([1u16, port].into_iter()).expect("attachable server");
+        assert_eq!(found_port, port);
+        assert_eq!(info.pid, 42);
+        handle.join().expect("fake server thread");
+        assert_eq!(*ATTACH_PORTS.start(), 4317);
+        assert_eq!(*ATTACH_PORTS.end(), 4336);
+    }
+
+    #[test]
+    fn attach_scan_ignores_a_foreign_http_server() {
+        let body = r#"{"ok":true,"app":"something-else","version":"1","pid":1,"port":1}"#;
+        let (port, handle) = spawn_fake_http(body);
+        assert!(find_attachable([port].into_iter()).is_none());
+        handle.join().expect("fake server thread");
     }
 
     #[test]

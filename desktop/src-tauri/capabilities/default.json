@@ -3,5 +3,13 @@
   "identifier": "default",
   "description": "Default capabilities for the Episode Desk main window",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:default"]
+  "remote": {
+    "urls": ["http://127.0.0.1:*", "http://localhost:*"]
+  },
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "allow-desktop-action",
+    "allow-desktop-set-theme"
+  ]
 }
