@@ -2,10 +2,11 @@
 
 All notable changes to Episode Desk are recorded here. Versions follow [Semantic Versioning](https://semver.org/); desktop releases are published on GitHub Releases with a matching `vX.Y.Z` tag.
 
-## [Unreleased] — 2026-12-28
+## [3.2.0] — 2026-12-28
 
 ### Added
 
+- **MIT License** (`LICENSE`); README, CONTRIBUTING and package metadata updated accordingly.
 - **Themed in-app File menu** for Windows/Linux desktop builds (Check for Updates…, About Episode Desk, Quit Episode Desk). The OS-drawn native menu bar is no longer attached on those platforms, so the menu follows Firn and Nocturne and adapts to very small windows.
 - **Theme-synced native title bar**: changing between Firn and Nocturne updates the desktop window theme.
 - **Remembered window geometry**: the desktop app saves the exact window position, inner size and maximized state when you move/resize and restores it on the next launch. Saved geometry is validated against the connected monitors (off-screen windows are re-centred, oversized windows clamped).
@@ -55,6 +56,7 @@ All notable changes to Episode Desk are recorded here. Versions follow [Semantic
 - GitHub Actions desktop workflow: verify, build matrix, per-OS smoke launch, release publishing and `latest.json` verification; `.desktop-cache` for runtime downloads.
 - Firn Archive materials system, settings upgrades and desk/theater refinements carried in the same release line.
 
-[Unreleased]: https://github.com/billighost/Episode-Desk/compare/v3.1.1...HEAD
+[Unreleased]: https://github.com/billighost/Episode-Desk/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/billighost/Episode-Desk/releases/tag/v3.2.0
 [3.1.1]: https://github.com/billighost/Episode-Desk/releases/tag/v3.1.1
 [3.1.0]: https://github.com/billighost/Episode-Desk/releases/tag/v3.1.0

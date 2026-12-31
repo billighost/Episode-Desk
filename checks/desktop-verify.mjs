@@ -523,6 +523,8 @@ test("bundled engine: resources exist and serve UI, ffmpeg, theater PDF.js and c
     path.join(RESOURCES, "pdfjs", "build", "pdf.worker.min.mjs"),
     path.join(RESOURCES, "pdfjs", "cmaps"),
     path.join(RESOURCES, "pdfjs", "standard_fonts"),
+    path.join(RESOURCES, "licenses", "Episode-Desk.txt"),
+    path.join(RESOURCES, "licenses", "FFmpeg.txt"),
     NODE_BIN,
     FFMPEG_BIN,
   ];

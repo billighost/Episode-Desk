@@ -91,6 +91,11 @@ export async function buildEngine({
       recursive: true,
     });
   }
+  // Ship Episode Desk's own MIT licence alongside the third-party notices.
+  const ownLicense = path.join(root, "LICENSE");
+  if (existsSync(ownLicense)) {
+    await cp(ownLicense, path.join(resourcesDir, "licenses", "Episode-Desk.txt"));
+  }
 
   return {
     resourcesDir,

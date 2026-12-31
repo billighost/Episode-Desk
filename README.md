@@ -8,8 +8,8 @@
 [![Tauri](https://img.shields.io/badge/Desktop-Tauri%202-24c8db?logo=tauri&logoColor=white)](https://tauri.app/)
 [![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)](https://react.dev/)
 [![PWA](https://img.shields.io/badge/PWA-installable-1f665e)](https://web.dev/progressive-web-apps/)
-[![Version](https://img.shields.io/badge/version-3.1.1-18201d)](https://github.com/billighost/Episode-Desk/releases/latest)
-[![License](https://img.shields.io/badge/licence-not%20yet%20specified-6f6f6f)](#-licence--third-party-notices)
+[![Version](https://img.shields.io/badge/version-3.2.0-18201d)](https://github.com/billighost/Episode-Desk/releases/latest)
+[![License](https://img.shields.io/badge/licence-MIT-1f665e)](LICENSE)
 
 <p>
   <img src="public/icons/icon-192.png" width="88" height="88" alt="Episode Desk icon" />
@@ -46,18 +46,18 @@ Grab the installer for your computer from the [latest GitHub Release](https://gi
 
 | Your computer | Installer | Download |
 |---|---|---|
-| **Windows 10/11** (64-bit) | `Episode.Desk_3.1.1_x64-setup.exe` — NSIS installer, recommended (auto-updates) | **[Download .exe](https://github.com/billighost/Episode-Desk/releases/download/v3.1.1/Episode.Desk_3.1.1_x64-setup.exe)** |
-| **Windows** (alternative) | `Episode.Desk_3.1.1_x64_en-US.msi` — MSI package | [Download .msi](https://github.com/billighost/Episode-Desk/releases/download/v3.1.1/Episode.Desk_3.1.1_x64_en-US.msi) |
-| **macOS** — Apple Silicon (M1–M4) | `Episode.Desk_3.1.1_aarch64.dmg` | **[Download .dmg](https://github.com/billighost/Episode-Desk/releases/download/v3.1.1/Episode.Desk_3.1.1_aarch64.dmg)** |
-| **macOS** — Intel | `Episode.Desk_3.1.1_x64.dmg` | [Download .dmg](https://github.com/billighost/Episode-Desk/releases/download/v3.1.1/Episode.Desk_3.1.1_x64.dmg) |
-| **Linux** (x64) — any distro | `Episode.Desk_3.1.1_amd64.AppImage` — portable, auto-updates | **[Download .AppImage](https://github.com/billighost/Episode-Desk/releases/download/v3.1.1/Episode.Desk_3.1.1_amd64.AppImage)** |
-| **Linux** (x64) — Debian/Ubuntu | `Episode.Desk_3.1.1_amd64.deb` | [Download .deb](https://github.com/billighost/Episode-Desk/releases/download/v3.1.1/Episode.Desk_3.1.1_amd64.deb) |
+| **Windows 10/11** (64-bit) | `Episode.Desk_3.2.0_x64-setup.exe` — NSIS installer, recommended (auto-updates) | **[Download .exe](https://github.com/billighost/Episode-Desk/releases/download/v3.2.0/Episode.Desk_3.2.0_x64-setup.exe)** |
+| **Windows** (alternative) | `Episode.Desk_3.2.0_x64_en-US.msi` — MSI package | [Download .msi](https://github.com/billighost/Episode-Desk/releases/download/v3.2.0/Episode.Desk_3.2.0_x64_en-US.msi) |
+| **macOS** — Apple Silicon (M1–M4) | `Episode.Desk_3.2.0_aarch64.dmg` | **[Download .dmg](https://github.com/billighost/Episode-Desk/releases/download/v3.2.0/Episode.Desk_3.2.0_aarch64.dmg)** |
+| **macOS** — Intel | `Episode.Desk_3.2.0_x64.dmg` | [Download .dmg](https://github.com/billighost/Episode-Desk/releases/download/v3.2.0/Episode.Desk_3.2.0_x64.dmg) |
+| **Linux** (x64) — any distro | `Episode.Desk_3.2.0_amd64.AppImage` — portable, auto-updates | **[Download .AppImage](https://github.com/billighost/Episode-Desk/releases/download/v3.2.0/Episode.Desk_3.2.0_amd64.AppImage)** |
+| **Linux** (x64) — Debian/Ubuntu | `Episode.Desk_3.2.0_amd64.deb` | [Download .deb](https://github.com/billighost/Episode-Desk/releases/download/v3.2.0/Episode.Desk_3.2.0_amd64.deb) |
 
 > **Read this before installing**
 > - **Unsigned builds:** the installers are not code-signed yet. On Windows, SmartScreen may say *"Windows protected your PC"* → **More info → Run anyway**. On macOS, right-click the app → **Open** (or System Settings → Privacy & Security → Open Anyway). See [docs/DESKTOP.md](docs/DESKTOP.md#unsigned-builds).
 > - **What you still need:** a Chromium-based browser (**Brave**, Chrome, Edge or Vivaldi) for anime/movie downloads — the same as the web app. WebView2 is built into Windows 11; on Windows 10 the installer bootstraps it when missing (needs an internet connection). On Linux the `.deb` pulls in WebKitGTK 4.1; the AppImage expects WebKitGTK 4.1 on the host.
 > - **Updates:** installed apps check GitHub Releases shortly after launch and via the **File → Check for Updates…** menu (macOS: **Episode Desk → Check for Updates…**). Windows NSIS, macOS and Linux AppImage builds update in place; `.deb` users download the new package.
-> - **Direct links** above point at the v3.1.1 assets. Newer releases appear on the [releases page](https://github.com/billighost/Episode-Desk/releases/latest); maintainers update this table as part of [docs/RELEASING.md](docs/RELEASING.md).
+> - **Direct links** above point at the v3.2.0 assets. Newer releases appear on the [releases page](https://github.com/billighost/Episode-Desk/releases/latest); maintainers update this table as part of [docs/RELEASING.md](docs/RELEASING.md).
 > - The `.sig` files and `latest.json` on the release page are updater metadata — you do not download them by hand.
 
 ---
@@ -300,6 +300,7 @@ episode-desk/
 ├─ checks/                      Verification scripts (engine, UI, theater, desktop)
 ├─ docs/                        Guides + design documents
 ├─ licenses/                    Third-party notices and licence texts
+├─ LICENSE                      MIT License
 └─ .github/workflows/           Desktop build + release workflow
 ```
 
@@ -355,6 +356,7 @@ More fixes and log locations: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
 - **[SECURITY.md](SECURITY.md)** — report a vulnerability privately (please do not open public issues for security problems).
 - **[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)** — community expectations.
 - **[CHANGELOG.md](CHANGELOG.md)** — release notes.
+- **[LICENSE](LICENSE)** — MIT License.
 - **Development:** [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) · **Architecture:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · **Configuration & data paths:** [docs/CONFIGURATION.md](docs/CONFIGURATION.md)
 - **Desktop app:** [docs/DESKTOP.md](docs/DESKTOP.md) · **Testing:** [docs/TESTING.md](docs/TESTING.md) · **Troubleshooting:** [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
 - **Releasing a new version:** [docs/RELEASING.md](docs/RELEASING.md) — step-by-step rebuild, sign and publish guide.
@@ -364,9 +366,9 @@ More fixes and log locations: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
 
 ## 📜 Licence & third-party notices
 
-Episode Desk is a personal project; **no top-level licence file is included yet**, so treat the source as all-rights-reserved unless the owner says otherwise. Public visibility is not a licence grant. If you want to use the code, please open an issue to ask first.
+Episode Desk is released under the **MIT License** — see [`LICENSE`](LICENSE). You are free to use, modify, and distribute it, provided the copyright notice and permission notice are kept. The software comes with no warranty.
 
-Third-party components keep their own licences (full texts and notices in [`licenses/`](licenses/)):
+Third-party components bundled with or used by Episode Desk keep their own licences (full texts and notices in [`licenses/`](licenses/)):
 
 - **Fonts:** DM Sans, Fraunces and IBM Plex Mono — SIL Open Font License 1.1 (bundled from Fontsource packages; licence texts for DM Sans and Fraunces are in `licenses/DM-Sans.txt` and `licenses/Fraunces.txt`).
 - **Libraries:** React & React DOM (MIT), Lucide icons (ISC), `pdfjs-dist` / PDF.js (Apache-2.0), `qrcode-generator` (MIT), `playwright-core` (Apache-2.0).
@@ -381,6 +383,6 @@ Tauri and its Rust crates are used under their respective MIT/Apache-2.0 licence
 
 **Built for people who like their downloads tidy, their library sharp, and their TV happy.**
 
-<sub>Episode Desk v3.1.1 · Firn Archive · <a href="https://github.com/billighost/Episode-Desk">github.com/billighost/Episode-Desk</a></sub>
+<sub>Episode Desk v3.2.0 · Firn Archive · <a href="https://github.com/billighost/Episode-Desk">github.com/billighost/Episode-Desk</a></sub>
 
 </div>

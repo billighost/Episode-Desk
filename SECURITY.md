@@ -6,7 +6,7 @@ Episode Desk runs locally on your computer and, when Firn Theater is enabled, on
 
 | Version | Supported |
 |---|---|
-| `main` (web app and desktop, latest release line, currently 3.1.x) | ✅ |
+| `main` (web app and desktop, latest release line, currently 3.2.x) | ✅ |
 | Older desktop releases / old commits | ❌ — update to the latest release |
 
 The latest installers are on [GitHub Releases](https://github.com/billighost/Episode-Desk/releases/latest). Desktop apps auto-update from signed GitHub release artifacts.

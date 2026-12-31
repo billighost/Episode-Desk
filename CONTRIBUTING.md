@@ -68,4 +68,4 @@ Full details (Linux apt packages, desktop dev loop, code map, environment variab
 
 ## Licence
 
-Episode Desk has no top-level licence file yet (see the README's licence section). By contributing you agree that your contribution may be distributed as part of the project; if you have questions about licensing or reuse, open an issue first.
+Episode Desk is released under the [MIT License](LICENSE). By submitting a pull request or contribution you agree that your contribution may be distributed under the same MIT License. Make sure any new third-party assets or dependencies you add are licence-compatible (add their notices to `licenses/` if they are bundled).

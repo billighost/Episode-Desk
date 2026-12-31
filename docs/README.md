@@ -19,5 +19,6 @@ Project-wide files:
 - [SECURITY.md](../SECURITY.md)
 - [SUPPORT.md](../SUPPORT.md)
 - [CHANGELOG.md](../CHANGELOG.md)
+- [LICENSE](../LICENSE) — MIT License
 
 Design documents and implementation plans live under [`superpowers/specs/`](superpowers/specs/) and [`superpowers/plans/`](superpowers/plans/).
