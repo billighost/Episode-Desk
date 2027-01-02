@@ -2,6 +2,15 @@
 
 All notable changes to Episode Desk are recorded here. Versions follow [Semantic Versioning](https://semver.org/); desktop releases are published on GitHub Releases with a matching `vX.Y.Z` tag.
 
+## [3.2.1] — 2027-01-02
+
+### Fixed
+
+- Navbar search no longer overlaps the brand, source tabs, or desktop File menu. It shrinks within its available space and moves to a full-width row on smaller windows.
+- Source tabs get their own row on narrow screens so Anime, Movies & Series, and All stay fully visible.
+- File and theater popovers stay above the docked search, and sticky selection controls follow the navbar's actual height.
+- Added browser regression coverage from 320px to 1440px across all three interface styles, including large queue counts and File menu keyboard navigation.
+
 ## [3.2.0] — 2026-12-28
 
 ### Added
@@ -56,7 +65,8 @@ All notable changes to Episode Desk are recorded here. Versions follow [Semantic
 - GitHub Actions desktop workflow: verify, build matrix, per-OS smoke launch, release publishing and `latest.json` verification; `.desktop-cache` for runtime downloads.
 - Firn Archive materials system, settings upgrades and desk/theater refinements carried in the same release line.
 
-[Unreleased]: https://github.com/billighost/Episode-Desk/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/billighost/Episode-Desk/compare/v3.2.1...HEAD
+[3.2.1]: https://github.com/billighost/Episode-Desk/releases/tag/v3.2.1
 [3.2.0]: https://github.com/billighost/Episode-Desk/releases/tag/v3.2.0
 [3.1.1]: https://github.com/billighost/Episode-Desk/releases/tag/v3.1.1
 [3.1.0]: https://github.com/billighost/Episode-Desk/releases/tag/v3.1.0

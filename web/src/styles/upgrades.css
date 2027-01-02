@@ -1885,35 +1885,42 @@ input[type="search"]::-ms-reveal {
   .firn-navbar.search-docked .nav-search-slot.visible {
     animation: navSearchDropIn 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   }
-
-  /* The sticky episode dock must clear the taller two-row header. */
-  .selection-dock {
-    top: 128px;
-  }
 }
 
-@media (max-width: 680px) {
+/* Give the source tabs their own row before the File menu crowds them out.
+   Flattening only the layout wrapper keeps the existing tab keyboard behavior. */
+@media (max-width: 960px) {
+  .firn-navbar { height: auto; }
+  .firn-navbar .firn-navbar-inner,
   .firn-navbar.search-docked .firn-navbar-inner {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand actions"
+      "sources sources";
+    grid-template-rows: 56px auto;
     column-gap: 6px;
+    row-gap: 0;
     padding-bottom: 10px;
   }
-}
-
-@media (max-width: 420px) {
-  .firn-navbar-inner { gap: 4px; }
-  .firn-navbar.search-docked .firn-navbar-inner { column-gap: 4px; }
-  .nav-start-cluster { gap: 6px; min-width: 0; max-width: 100%; overflow: hidden; }
-  .provider-rail {
-    padding: 2px;
-    gap: 0;
-    min-width: 0;
-    max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
+  .firn-navbar.search-docked .firn-navbar-inner {
+    grid-template-areas:
+      "brand actions"
+      "sources sources"
+      "search search";
+    grid-template-rows: 56px auto auto;
   }
-  .provider-rail::-webkit-scrollbar { display: none; }
-  .provider-tab { padding: 0 6px; font-size: 11px; flex: none; }
-  .nav-actions { gap: 3px; }
+  .nav-start-cluster { display: contents; }
+  .nav-brand-divider { display: none; }
+  .brand-lockup { grid-area: brand; justify-self: start; }
+  .firn-navbar .nav-actions { grid-area: actions; }
+  .firn-navbar .provider-rail {
+    grid-area: sources;
+    justify-self: stretch;
+    min-width: 0;
+  }
+  .provider-tab { flex: 1; justify-content: center; }
+  .firn-navbar.search-docked .nav-search-slot { margin-top: 8px; }
 }
 
 @keyframes navSearchDropIn {

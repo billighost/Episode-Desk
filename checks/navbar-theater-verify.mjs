@@ -131,7 +131,7 @@ function assertNear(actual, expected, tolerance, message) {
     "theater-nav-pop",
     "nav-suggest-panel",
     "selection-dock",
-    "top:128px",
+    "--navbar-height",
   ];
   for (const token of requiredCssTokens) {
     assert.ok(
@@ -248,6 +248,8 @@ try {
 
   // Seed recents and capture navigator.clipboard.writeText for the copy button.
   await context.addInitScript(() => {
+    // Exercise the extra File control that only Windows/Linux desktop renders.
+    window.__TAURI_INTERNALS__ = { invoke: async () => undefined };
     try {
       if (!window.localStorage.getItem("episode-desk-recent-searches")) {
         window.localStorage.setItem(
@@ -319,7 +321,12 @@ try {
         paddingLeft: innerStyle ? parseFloat(innerStyle.paddingLeft) : null,
         paddingRight: innerStyle ? parseFloat(innerStyle.paddingRight) : null,
         box: rect(".nav-search-box"),
-        start: rect(".nav-start-cluster"),
+        start: rect(
+          getComputedStyle(document.querySelector(".nav-start-cluster")).display === "contents"
+            ? ".brand-lockup"
+            : ".nav-start-cluster",
+        ),
+        sources: rect(".provider-rail"),
         actions: rect(".nav-actions"),
         slotVisibleClass: Boolean(document.querySelector(".nav-search-slot.visible")),
         slotDisplay: slotEl ? getComputedStyle(slotEl).display : null,
@@ -387,7 +394,7 @@ try {
   assertNear(mid(m.box), mid(m.start), 6, "1280px: search box vertically centered with start cluster");
   assertNear(mid(m.box), mid(m.actions), 6, "1280px: search box vertically centered with actions");
 
-  for (const width of [1100, 900, 720, 560, 390]) {
+  for (const width of [1201, 1200, 1100, 961, 960, 900, 801, 800, 720, 561, 560, 420, 390, 360, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await page.evaluate(() => window.scrollTo(0, 400));
     await page.waitForFunction(
@@ -398,6 +405,9 @@ try {
       { timeout: 4000 },
     );
     await delay(380);
+    await page.locator(".nav-search-slot").evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
+    });
     m = await metrics();
     const vw = m.viewport.width;
     assert.ok(
@@ -408,6 +418,11 @@ try {
     assert.ok(m.box && m.start && m.actions, `${width}px: navbar boxes measurable`);
     assert.ok(m.scrollY > 100, `${width}px: page still scrolled (scrollY=${m.scrollY})`);
     assertNear(m.header.rect.top, 0, 1, `${width}px: header still sticky at top`);
+    if (width > 1200) {
+      assert.ok(m.box.width >= 220, `${width}px: inline search retains usable width`);
+      assert.ok(m.box.left >= m.start.right - 1 && m.box.right <= m.actions.left + 1, `${width}px: inline search fits between navigation and actions (${JSON.stringify(m)})`);
+      continue;
+    }
     assert.ok(
       m.paddingLeft >= 11.5 && m.paddingLeft <= 52.5,
       `${width}px: header inner left padding within 12–52px (got ${m.paddingLeft})`,
@@ -417,7 +432,7 @@ try {
       `${width}px: header inner right padding within 12–52px (got ${m.paddingRight})`,
     );
     assert.ok(
-      m.box.top >= Math.max(m.start.bottom, m.actions.bottom) - 1,
+      m.box.top >= Math.max(m.start.bottom, m.actions.bottom, m.sources.bottom) - 1,
       `${width}px: docked search sits below the top row (box.top=${m.box.top}, start.bottom=${m.start.bottom}, actions.bottom=${m.actions.bottom})`,
     );
     assertNear(m.box.left, m.paddingLeft, 2.5, `${width}px: search box left edge aligns with inner padding`);
@@ -443,9 +458,14 @@ try {
       m.start.left >= -1 && m.actions.right <= vw + 1,
       `${width}px: start/actions stay inside viewport (start.left=${m.start.left}, actions.right=${m.actions.right})`,
     );
+    const tabs = await page.locator(".provider-tab").evaluateAll((elements) => elements.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, clipped: el.scrollWidth > el.clientWidth + 1 };
+    }));
+    assert.ok(tabs.every((tab) => tab.left >= m.sources.left && tab.right <= m.sources.right && !tab.clipped), `${width}px: every source tab is fully visible`);
   }
   console.log(
-    "  [ok] responsive docked search: 1280 inline, 1100/900/720/560/390 full-width second row, no overflow/overlap",
+    "  [ok] responsive docked search with File menu: 320–1280px, all source tabs visible, no overflow/overlap",
   );
 
   for (const width of [900, 390]) {
@@ -469,9 +489,11 @@ try {
       false,
       `${width}px top: .nav-search-slot is not visible`,
     );
-    assert.ok(
-      m.header.rect.height >= 64 && m.header.rect.height <= 72,
-      `${width}px top: single-row header is ~68px (got ${m.header.rect.height})`,
+    assertNear(
+      m.header.rect.height,
+      width > 960 ? 68 : 56 + m.sources.height + 10 + 1,
+      2,
+      `${width}px top: header fits its navigation rows (got ${m.header.rect.height})`,
     );
     assert.ok(
       Math.max(m.scrollWidth, m.bodyScrollWidth) <= width + 1,
@@ -483,8 +505,66 @@ try {
     );
   }
   console.log(
-    "  [ok] scrolled back to top: 900/390 header returns to one ~68px row and slot is hidden",
+    "  [ok] scrolled back to top: search row collapses at 900/390px",
   );
+
+  for (const width of [1280, 800, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await waitDockVisible();
+    const trigger = page.getByRole("button", { name: "Episode Desk menu" });
+    await trigger.focus();
+    await trigger.press("ArrowDown");
+    const menu = page.getByRole("menu", { name: "File", exact: true });
+    await menu.waitFor({ state: "visible" });
+    const bounds = await menu.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width, `${width}px: File menu stays in viewport`);
+    const item = menu.getByRole("menuitem").first();
+    assert.ok(await item.evaluate((el) => document.activeElement === el), "File menu receives keyboard focus");
+    assert.ok(await item.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }), `${width}px: File menu is above docked search and tabs`);
+    await page.keyboard.press("Escape");
+    assert.ok(await trigger.evaluate((el) => document.activeElement === el), "Escape restores File trigger focus");
+    if (process.env.NAVBAR_SCREENSHOTS) {
+      await page.screenshot({ path: path.join(tempRoot, `navbar-${width}.png`) });
+    }
+  }
+  console.log("  [ok] File menu: viewport bounds, layering, keyboard open/close at desktop and mobile widths");
+  if (process.env.NAVBAR_SCREENSHOTS) console.log(`  Screenshots: ${tempRoot}`);
+
+  // Layout stress: reserve the same space as a busy queue with a large badge.
+  await page.evaluate(() => {
+    const queue = document.querySelector(".queue-trigger-btn");
+    for (const [className, value] of [["queue-live-percent", "100%"], ["queue-badge-dot", "999"]]) {
+      const span = document.createElement("span");
+      span.className = className;
+      span.textContent = value;
+      span.dataset.layoutProbe = "true";
+      queue.append(span);
+    }
+  });
+  const originalStyle = await page.evaluate(() => document.documentElement.dataset.uiStyle);
+  for (const style of ["hybrid", "glass", "relic"]) {
+    await page.evaluate((value) => { document.documentElement.dataset.uiStyle = value; }, style);
+    for (const width of [1440, 1201, 961, 960, 900, 801, 800, 561, 560, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.locator(".nav-search-slot").evaluate(async (el) => {
+        await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      });
+      m = await metrics();
+      assert.ok(m.actions.right <= width + 1 && m.start.right <= m.actions.left + 1, `${style} ${width}px: busy queue fits beside navigation`);
+      assert.ok(width > 1200
+        ? m.box.left >= m.start.right - 1 && m.box.right <= m.actions.left + 1 && m.box.width >= 220
+        : m.box.top >= Math.max(m.start.bottom, m.actions.bottom, m.sources.bottom) - 1, `${style} ${width}px: busy queue does not overlap search`);
+    }
+  }
+  await page.evaluate((value) => {
+    document.documentElement.dataset.uiStyle = value;
+    document.querySelectorAll("[data-layout-probe]").forEach((el) => el.remove());
+  }, originalStyle);
+  console.log("  [ok] busy queue with 999 badge: no overlap in hybrid/glass/relic at 320–1440px");
 
   // -------------------------------------------------------------------------
   // 3. Recents + suggestions in docked search

@@ -107,7 +107,7 @@ node checks/desktop-smoke.mjs --platform win32 --app "C:\path\to\episode-desk.ex
 node checks/desktop-smoke.mjs --platform darwin --app "desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Episode Desk.app/Contents/MacOS/episode-desk"
 
 # Linux (AppImage under a virtual display)
-xvfb-run -a node checks/desktop-smoke.mjs --platform linux --app "/path/Episode.Desk_3.2.0_amd64.AppImage" --appimage
+xvfb-run -a node checks/desktop-smoke.mjs --platform linux --app "/path/Episode.Desk_3.2.1_amd64.AppImage" --appimage
 ```
 
 Options: `--port 4317`, `--launch-timeout 45000`, `--only 1|2|3|4`. Each scenario uses its own temporary state directory (and window-state path) so it never touches real user data. On Linux the app is spawned detached so the attach scenarios can kill the AppImage wrapper's process group without touching the source server or the smoke runner.

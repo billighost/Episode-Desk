@@ -711,6 +711,27 @@ const NavbarInner: React.FC<NavbarProps> = ({
 }) => {
   const internalRef = useRef<HTMLInputElement | null>(null);
   const inputRef = dockedInputRef || internalRef;
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  // Keep sticky content below every responsive row, including after docking.
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const root = document.documentElement;
+    const measure = () => {
+      root.style.setProperty(
+        "--navbar-height",
+        `${header.getBoundingClientRect().height}px`,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--navbar-height");
+    };
+  }, []);
 
   // Upgrade #19: search scope lives in the provider rail as a third pill, so
   // both search bars stay purely minimal.
@@ -738,6 +759,7 @@ const NavbarInner: React.FC<NavbarProps> = ({
 
   return (
     <header
+      ref={headerRef}
       className={`firn-navbar${showDockedSearch ? " search-docked" : ""} ${
         scrolled || showDockedSearch ? "scrolled" : ""
       }`}
