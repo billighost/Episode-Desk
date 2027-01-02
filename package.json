@@ -19,7 +19,7 @@
     "test:e2e": "node checks/tabs-verify.mjs && node checks/v3-verify.mjs && node checks/movies-verify.mjs && node checks/upgrades-verify.mjs && node checks/upgrades2-verify.mjs && node checks/ui-verify.mjs && node checks/manager-verify.mjs && node checks/theater-verify.mjs && node checks/theater-pro-verify.mjs && node checks/theater-media-verify.mjs && node checks/theater-materials-verify.mjs && node checks/materials-verify.mjs && node checks/navbar-theater-verify.mjs && node checks/picker-verify.mjs && node checks/zip-verify.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/dm-sans": "5.3.1",
+    "@fontsource-variable/dm-sans": "6.0.2",
     "@fontsource-variable/fraunces": "5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "lucide-react": "1.89.0",
